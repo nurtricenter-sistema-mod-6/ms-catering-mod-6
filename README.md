@@ -253,10 +253,6 @@ docker compose up -d
 No hace falta nada más: `depends_on` se encarga de que la API espere a que la base de datos y el
 caché estén sanos, y a que las migraciones terminen correctamente.
 
-> La API publica un **rango** de puertos (8020-8022) para permitir el escalado. Con una sola
-> réplica normalmente queda en el 8020, pero si ese puerto está ocupado Docker toma el siguiente
-> libre del rango. Confirma el puerto asignado con `docker compose ps`.
-
 ### Imagen publicada
 
 La imagen del servicio está publicada en Docker Hub, por lo que el stack puede levantarse sin
@@ -283,7 +279,7 @@ docker push betonavarro/ms-catering:0.1.1
 | `catering_db` | postgres:15 | 5433 (`CATERING_DB_PORT`) | Base de datos |
 | `catering_cache` | redis:7-alpine | 6381 | Caché (infraestructura; la API aún no lo consume) |
 | `catering_migrate` | betonavarro/ms-catering:0.1.1 | — | Aplica `alembic upgrade head` y termina |
-| `catering_api` | betonavarro/ms-catering:0.1.1 | 8020-8022 | API FastAPI |
+| `catering_api` | betonavarro/ms-catering:0.1.1 | 8020 | API FastAPI |
 
 > Los nombres llevan el prefijo `catering_` para poder incluir este archivo (`include:`) en el
 > `docker-compose.yml` del grupo sin chocar con los servicios de los demás integrantes. La red
@@ -321,15 +317,6 @@ docker compose exec catering_api getent hosts catering_db catering_cache
 ```
 
 Guía completa con evidencia: [`VERIFICACION.md`](VERIFICACION.md).
-
-### Escalado
-
-```bash
-docker compose up -d --scale catering_api=3
-docker compose ps    # tres réplicas en 8020, 8021 y 8022
-```
-
-Detalle del problema y la solución: [`ESCALADO.md`](ESCALADO.md).
 
 ### Desarrollo en el host (sin contenedor de API)
 

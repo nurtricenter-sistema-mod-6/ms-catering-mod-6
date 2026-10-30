@@ -4,8 +4,8 @@ name: ms-catering
 # porque crea la red nurtricenter_net:
 #   cd ../../ms-api-gateway && docker compose up -d --build   (o el sistema completo: docker-compose.sistema.yml)
 #
-# Levantar con 3 réplicas de la API (todas se registran en Consul y el gateway reparte entre ellas):
-#   docker compose up -d --build --scale catering_api=3
+# Levantar (una sola instancia de la API):
+#   docker compose up -d --build
 
 services:
   catering_db:
@@ -75,8 +75,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
     ports:
-      # Rango, no puerto fijo: permite --scale catering_api=3 sin choques
-      - "8020-8022:8000"
+      - "8020:8000"
     networks:
       - nurtricenter_net
     depends_on:
