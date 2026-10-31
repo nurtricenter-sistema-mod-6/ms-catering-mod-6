@@ -225,6 +225,19 @@ class CalendarioEntrega:
             if entrega.estado == EstadoEntrega.PROGRAMADA:
                 entrega.plan_nutricional_id = plan_nutricional_id
 
+    def desvincular_plan_nutricional(self, plan_nutricional_id: UUID) -> None:
+        """Quita el plan (PlanNutricionalFinalizado/Cancelado) del calendario y de sus entregas pendientes.
+
+        El calendario sigue en su estado: su ciclo de vida lo rige el contrato, no el plan.
+        Si el plan indicado no es el vinculado (evento tardío de un plan anterior), no hace nada.
+        """
+        if self._plan_nutricional_id != plan_nutricional_id:
+            return
+        self._plan_nutricional_id = None
+        for entrega in self._entregas:
+            if entrega.estado == EstadoEntrega.PROGRAMADA:
+                entrega.plan_nutricional_id = None
+
     def agregar_dia_reposicion(self) -> Entrega:
         """Repone una entrega fallida por causa de la empresa: agrega un día al final del período.
 

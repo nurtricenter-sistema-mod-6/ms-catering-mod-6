@@ -176,6 +176,39 @@ def test_vincular_plan_nutricional_lo_asigna_al_calendario_y_a_las_entregas_prog
     assert sin_entrega.plan_nutricional_id is None
 
 
+def test_desvincular_plan_nutricional_lo_quita_del_calendario_y_de_las_entregas_programadas(
+    construir_calendario,
+):
+    # Arrange
+    calendario = construir_calendario(fecha_fin=date(2026, 1, 2))
+    plan_id = uuid4()
+    calendario.vincular_plan_nutricional(plan_id)
+    calendario.extraer_eventos()
+
+    # Act
+    calendario.desvincular_plan_nutricional(plan_id)
+
+    # Assert — the calendar stays active: its lifecycle belongs to the contract (REGLAS-MINIMAS D4)
+    assert calendario.plan_nutricional_id is None
+    assert all(e.plan_nutricional_id is None for e in calendario.entregas)
+    assert calendario.estado == EstadoCalendario.ACTIVO
+    assert calendario.eventos == []
+
+
+def test_desvincular_otro_plan_no_toca_el_plan_vigente(construir_calendario):
+    # Arrange
+    calendario = construir_calendario(fecha_fin=date(2026, 1, 2))
+    plan_vigente = uuid4()
+    calendario.vincular_plan_nutricional(plan_vigente)
+
+    # Act
+    calendario.desvincular_plan_nutricional(uuid4())
+
+    # Assert
+    assert calendario.plan_nutricional_id == plan_vigente
+    assert all(e.plan_nutricional_id == plan_vigente for e in calendario.entregas)
+
+
 def test_vincular_plan_a_calendario_inactivo_lanza_error(construir_calendario):
     # Arrange
     calendario = construir_calendario(estado=EstadoCalendario.CANCELADO)

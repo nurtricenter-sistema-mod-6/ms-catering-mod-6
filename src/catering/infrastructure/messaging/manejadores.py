@@ -1,9 +1,11 @@
 """Reacciones de BC4 a los eventos de otros microservicios (ver docx, sección 5.2).
 
 - servicio.contratado (CATERING): crea el calendario de entregas del período contratado.
-- contrato.cancelado (CATERING) / plan_nutricional.cancelado: cancela el calendario activo.
-- contrato.completado (CATERING) / plan_nutricional.finalizado: completa el calendario activo.
+- contrato.cancelado (CATERING): cancela el calendario activo.
+- contrato.completado (CATERING): completa el calendario activo.
 - plan_nutricional.creado: vincula el plan al calendario activo del paciente.
+- plan_nutricional.finalizado / plan_nutricional.cancelado: desvincula el plan; el calendario
+  sigue activo porque su ciclo de vida lo rige el contrato (REGLAS-MINIMAS D4).
 
 Cada reacción trabaja contra el puerto del dominio y pasa por el agregado, así que también
 genera sus propios eventos (p. ej. calendario.cancelado) vía outbox, en la misma transacción.
@@ -35,8 +37,8 @@ DIRECCION_PROVISIONAL = DireccionEntrega(
 
 
 def _es_catering(payload: dict) -> bool:
-    # Los eventos de plan no traen tipo de servicio: aplican siempre.
-    tipo = payload.get("tipoServicio", payload.get("tipo_servicio", _CATERING))
+    # Solo los eventos de contrato rigen el calendario, y siempre traen el tipo de servicio.
+    tipo = payload.get("tipoServicio", payload.get("tipo_servicio"))
     return tipo == _CATERING
 
 
@@ -85,14 +87,18 @@ async def plan_nutricional_creado(repo: CalendarioEntregaRepository, payload: di
     await repo.guardar(calendario)
 
 
-async def plan_nutricional_cancelado(repo: CalendarioEntregaRepository, payload: dict) -> None:
+async def desvincular_plan(repo: CalendarioEntregaRepository, payload: dict) -> None:
+    # El plan cerrado (finalizado o cancelado) solo se desvincula: el calendario lo rige el contrato.
     await repo.olvidar_plan_nutricional(_paciente_id(payload))
-    await cancelar_calendario(repo, payload)
+    calendario = await _calendario_activo(repo, payload)
+    if calendario is None:
+        return
+    calendario.desvincular_plan_nutricional(UUID(str(campo(payload, "plan_id"))))
+    await repo.guardar(calendario)
 
 
-async def plan_nutricional_finalizado(repo: CalendarioEntregaRepository, payload: dict) -> None:
-    await repo.olvidar_plan_nutricional(_paciente_id(payload))
-    await completar_calendario(repo, payload)
+plan_nutricional_cancelado = desvincular_plan
+plan_nutricional_finalizado = desvincular_plan
 
 
 async def cancelar_calendario(repo: CalendarioEntregaRepository, payload: dict) -> None:

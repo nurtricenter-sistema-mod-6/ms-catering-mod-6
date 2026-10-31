@@ -475,8 +475,11 @@ su calendario (HU-25) qué días ya recibió.
    - `servicio.contratado` (CATERING) → crea el calendario (dirección provisional «Por definir»);
      si el paciente ya tiene uno activo, no crea otro (cubre el hallazgo 3 de `tests/README.md` §8.2).
    - `plan_nutricional.creado` → vincula el plan al calendario activo.
-   - `plan_nutricional.cancelado` / `contrato.cancelado` → cancela el calendario (publica `calendario.cancelado`).
-   - `plan_nutricional.finalizado` / `contrato.completado` → completa el calendario (publica `calendario.completado`).
+   - `contrato.cancelado` (CATERING) → cancela el calendario (publica `calendario.cancelado`).
+   - `contrato.completado` (CATERING) → completa el calendario (publica `calendario.completado`).
+   - `plan_nutricional.cancelado` / `plan_nutricional.finalizado` → desvincula el plan del calendario
+     y de sus entregas programadas; el calendario **no** se cancela ni se completa: lo rige el contrato (§4.3).
+     Un evento de contrato sin `tipoServicio` se ignora.
    - `incidencia_entrega.registrada` (de ms-logistica-entrega) → si el motivo es imputable a la
      empresa (`PAQUETE_DANADO`), agrega un día de reposición al final del calendario
      (`CalendarioEntrega.agregar_dia_reposicion`).

@@ -15,6 +15,7 @@ from catering.infrastructure.messaging.manejadores import (
     incidencia_entrega_registrada,
     plan_nutricional_cancelado,
     plan_nutricional_creado,
+    plan_nutricional_finalizado,
     servicio_contratado,
 )
 from catering.infrastructure.persistence.calendario_repository_mock import (
@@ -115,18 +116,52 @@ async def test_plan_de_paciente_sin_calendario_se_ignora(repo):
     await plan_nutricional_creado(repo, {"plan_id": str(uuid4()), "paciente_id": str(uuid4())})
 
 
-async def test_plan_cancelado_cancela_el_calendario_y_anota_su_evento(repo):
+async def test_contrato_cancelado_cancela_el_calendario_y_anota_su_evento(repo):
     # Arrange
     paciente_id = uuid4()
     calendario = await _calendario_contratado(repo, paciente_id)
     calendario.extraer_eventos()
 
-    # Act — PlanNutricionalCancelado no trae tipoServicio
-    await cancelar_calendario(repo, {"plan_id": str(uuid4()), "paciente_id": str(paciente_id)})
+    # Act
+    await cancelar_calendario(repo, _contrato(paciente_id))
 
     # Assert
     assert calendario.estado == EstadoCalendario.CANCELADO
     assert [type(e) for e in calendario.eventos] == [CalendarioEntregaCancelado]
+
+
+async def test_contrato_sin_tipo_de_servicio_no_toca_el_calendario(repo):
+    # Arrange
+    paciente_id = uuid4()
+    calendario = await _calendario_contratado(repo, paciente_id)
+    payload = _contrato(paciente_id)
+    del payload["tipoServicio"]
+
+    # Act
+    await cancelar_calendario(repo, payload)
+    await completar_calendario(repo, payload)
+
+    # Assert
+    assert calendario.estado == EstadoCalendario.ACTIVO
+
+
+@pytest.mark.parametrize("reaccion", [plan_nutricional_cancelado, plan_nutricional_finalizado])
+async def test_cierre_del_plan_desvincula_el_plan_sin_cerrar_el_calendario(repo, reaccion):
+    # Arrange — REGLAS-MINIMAS D4: the contract, not the plan, governs the calendar lifecycle
+    paciente_id = uuid4()
+    calendario = await _calendario_contratado(repo, paciente_id)
+    plan_id = uuid4()
+    await plan_nutricional_creado(repo, {"plan_id": str(plan_id), "paciente_id": str(paciente_id)})
+    calendario.extraer_eventos()
+
+    # Act
+    await reaccion(repo, {"plan_id": str(plan_id), "paciente_id": str(paciente_id)})
+
+    # Assert
+    assert calendario.estado == EstadoCalendario.ACTIVO
+    assert calendario.plan_nutricional_id is None
+    assert all(e.plan_nutricional_id is None for e in calendario.entregas)
+    assert calendario.eventos == []
 
 
 async def test_contrato_completado_completa_el_calendario(repo):
