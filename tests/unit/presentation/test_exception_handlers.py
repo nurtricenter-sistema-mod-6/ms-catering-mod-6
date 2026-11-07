@@ -1,155 +1,326 @@
-"""Pruebas de la traducción de errores de dominio a respuestas HTTP.
+"""Pruebas de la traducción de errores a respuestas HTTP (S19).
 
-`presentation/api/main.py` registra, con `@app.exception_handler`, un manejador
-por excepción de dominio. Cada uno devuelve un `JSONResponse` con `status_code`
-y un código `tipo` estable que el cliente puede interpretar sin parsear el mensaje.
+`presentation/api/errores.py` registra en la app un manejador por familia de
+excepciones. Todos devuelven el mismo cuerpo `{"codigo": "...", "mensaje": "..."}`:
+el cliente interpreta `codigo` sin parsear el mensaje.
 
 **Por qué es una prueba unitaria y no de integración.** Starlette deja los
-manejadores accesibles en `app.exception_handlers`, y ninguno usa el `request`.
-Se pueden invocar directamente: sin cliente HTTP y sin base de datos (importar la
-app no abre ninguna conexión). Lo que se prueba aquí es **la tabla de
-traducción**. Que FastAPI enrute de verdad una excepción hasta su manejador
-durante una petición real lo cubre
-`tests/integration/test_calendarios_api_flujo_incorrecto.py`, que es otra cosa.
+manejadores accesibles en `app.exception_handlers` y se pueden invocar
+directamente: sin cliente HTTP y sin base de datos. `_manejador_para` reproduce la
+búsqueda de Starlette (la primera clase de la MRO que tenga manejador), así que lo
+que se prueba es la tabla tal como la resuelve la app real. Que FastAPI enrute de
+verdad cada excepción durante una petición lo cubre
+`tests/integration/test_errores_y_seguridad.py`.
 """
 
 import json
 from datetime import date
 from uuid import uuid4
 
+import asyncpg
 import pytest
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as TimeoutDelPool
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import Request
 
 from catering.domain import exceptions as excepciones_de_dominio
 from catering.domain.exceptions import (
     AnticipacionInsuficienteError,
     CalendarioInactivoError,
     CalendarioNoEncontradoError,
+    CalendarioSolapadoError,
     CateringDomainError,
     DireccionHabitualDuplicadaError,
     DireccionHabitualNoEncontradaError,
+    DuracionInvalidaError,
     EntregaNoEncontradaError,
     EntregaNoModificableError,
     FechaFueraDeRangoError,
+    FechasInvalidasError,
     PacienteNoEncontradoError,
+)
+from catering.presentation.api.errores import (
+    MENSAJE_ERROR_INTERNO,
+    STATUS_POR_CODIGO,
+    ErrorHttp,
 )
 from catering.presentation.api.main import app
 
-# Tabla de traducción: (excepción ya construida, status HTTP, código `tipo`).
+# Tabla de traducción: (excepción ya construida, status HTTP, `codigo`).
 # Es el contrato público del microservicio frente a sus clientes.
-CASOS = [
+CASOS_DE_DOMINIO = [
+    # 400 — la petición viola una regla de negocio
+    (AnticipacionInsuficienteError(date(2026, 1, 5), date(2026, 1, 4)), 400, "ANTICIPACION_INSUFICIENTE"),
+    (
+        FechaFueraDeRangoError(date(2026, 2, 1), date(2026, 1, 1), date(2026, 1, 15)),
+        400,
+        "FECHA_FUERA_DE_RANGO",
+    ),
+    (DuracionInvalidaError(20), 400, "DURACION_INVALIDA"),
+    (FechasInvalidasError(date(2026, 1, 15), date(2026, 1, 1)), 400, "FECHAS_INVALIDAS"),
     # 404 — el recurso no existe
     (CalendarioNoEncontradoError(uuid4()), 404, "CALENDARIO_NO_ENCONTRADO"),
     (EntregaNoEncontradaError(date(2026, 1, 5)), 404, "ENTREGA_NO_ENCONTRADA"),
     (PacienteNoEncontradoError(uuid4()), 404, "PACIENTE_NO_ENCONTRADO"),
+    (DireccionHabitualNoEncontradaError("gimnasio"), 404, "DIRECCION_HABITUAL_NO_ENCONTRADA"),
     # 409 — conflicto con el estado actual del recurso
     (EntregaNoModificableError(date(2026, 1, 5), "SIN_ENTREGA"), 409, "ENTREGA_NO_MODIFICABLE"),
     (CalendarioInactivoError("CANCELADO"), 409, "CALENDARIO_INACTIVO"),
     (DireccionHabitualDuplicadaError("trabajo"), 409, "DIRECCION_HABITUAL_DUPLICADA"),
-    # 422 — la petición es coherente pero viola una regla de negocio
-    (
-        AnticipacionInsuficienteError(date(2026, 1, 5), date(2026, 1, 4)),
-        422,
-        "ANTICIPACION_INSUFICIENTE",
-    ),
-    (
-        FechaFueraDeRangoError(date(2026, 2, 1), date(2026, 1, 1), date(2026, 1, 15)),
-        422,
-        "FECHA_FUERA_DE_RANGO",
-    ),
+    (CalendarioSolapadoError(uuid4(), uuid4()), 409, "CALENDARIO_SOLAPADO"),
 ]
 
-# Excepciones de dominio que HOY no tienen manejador (ver el test que lo documenta).
-SIN_MANEJADOR_CONOCIDO = {DireccionHabitualNoEncontradaError}
+
+def _request() -> Request:
+    return Request({"type": "http", "method": "GET", "path": "/calendarios", "headers": []})
+
+
+def _manejador_para(excepcion: BaseException):
+    """Primer manejador registrado en la MRO de la excepción, como lo busca Starlette."""
+    for clase in type(excepcion).__mro__:
+        if clase in app.exception_handlers:
+            return app.exception_handlers[clase]
+    raise AssertionError(f"Sin manejador para {type(excepcion).__name__}")
+
+
+async def _responder(excepcion: BaseException) -> tuple[int, dict, dict]:
+    respuesta = await _manejador_para(excepcion)(_request(), excepcion)
+    return respuesta.status_code, json.loads(respuesta.body), dict(respuesta.headers)
+
+
+# ---------------------------------------------------------------------------
+# Errores de dominio
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("excepcion", "status_esperado", "codigo_esperado"),
+    CASOS_DE_DOMINIO,
+    ids=[codigo for _, _, codigo in CASOS_DE_DOMINIO],
+)
+async def test_cada_error_de_dominio_se_traduce_al_status_y_codigo_esperados(
+    excepcion, status_esperado, codigo_esperado
+):
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == status_esperado
+    assert cuerpo == {"codigo": codigo_esperado, "mensaje": str(excepcion)}
+
+
+def test_toda_excepcion_de_dominio_exportada_figura_en_la_tabla_de_status():
+    """Red de seguridad: una excepción nueva debe decidir su status a conciencia."""
+    # Arrange
+    declaradas = {
+        getattr(excepciones_de_dominio, nombre) for nombre in excepciones_de_dominio.__all__
+    } - {CateringDomainError}
+
+    # Act
+    sin_status = sorted(e.__name__ for e in declaradas if e.codigo not in STATUS_POR_CODIGO)
+
+    # Assert
+    assert not sin_status, f"Sin status HTTP en STATUS_POR_CODIGO: {sin_status}"
+
+
+def test_los_casos_probados_cubren_toda_la_tabla_de_status():
+    # Arrange
+    probados = {codigo for _, _, codigo in CASOS_DE_DOMINIO}
+
+    # Act / Assert
+    assert probados == set(STATUS_POR_CODIGO)
+
+
+async def test_un_error_de_dominio_sin_entrada_en_la_tabla_responde_400():
+    # Arrange
+    class ReglaNueva(CateringDomainError):
+        codigo = "REGLA_NUEVA"
+
+    # Act
+    status, cuerpo, _ = await _responder(ReglaNueva("Regla incumplida"))
+
+    # Assert
+    assert status == 400
+    assert cuerpo == {"codigo": "REGLA_NUEVA", "mensaje": "Regla incumplida"}
+
+
+# ---------------------------------------------------------------------------
+# Errores de la petición
+# ---------------------------------------------------------------------------
+
+async def test_la_validacion_de_la_peticion_responde_400_y_nunca_422():
+    # Arrange
+    excepcion = RequestValidationError(
+        [{"loc": ("body", "paciente_id"), "msg": "Field required", "type": "missing"}]
+    )
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 400
+    assert cuerpo["codigo"] == "SOLICITUD_INVALIDA"
+    assert "paciente_id" in cuerpo["mensaje"]
+    assert set(cuerpo) == {"codigo", "mensaje"}
+
+
+async def test_un_value_error_de_un_value_object_responde_400():
+    # Act
+    status, cuerpo, _ = await _responder(ValueError("La dirección no puede estar vacía."))
+
+    # Assert
+    assert status == 400
+    assert cuerpo == {"codigo": "SOLICITUD_INVALIDA", "mensaje": "La dirección no puede estar vacía."}
 
 
 @pytest.mark.parametrize(
-    ("excepcion", "status_esperado", "tipo_esperado"),
-    CASOS,
-    ids=[tipo for _, _, tipo in CASOS],
+    ("status", "codigo"),
+    [(404, "RECURSO_NO_ENCONTRADO"), (405, "METODO_NO_PERMITIDO"), (401, "NO_AUTENTICADO"),
+     (403, "ACCESO_DENEGADO")],
 )
-async def test_cada_excepcion_de_dominio_se_traduce_al_status_y_tipo_esperados(
-    excepcion, status_esperado, tipo_esperado
+async def test_un_http_exception_sin_codigo_usa_el_codigo_de_su_status(status, codigo):
+    # Arrange — así llegan la ruta inexistente (404) y el método no permitido (405)
+    excepcion = StarletteHTTPException(status_code=status, detail="Not Found")
+
+    # Act
+    status_obtenido, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status_obtenido == status
+    assert cuerpo["codigo"] == codigo
+    assert cuerpo["mensaje"] != "Not Found"
+
+
+async def test_un_error_http_con_codigo_conserva_codigo_mensaje_y_cabeceras():
+    # Arrange
+    excepcion = ErrorHttp(401, "NO_AUTENTICADO", "Token inválido", {"WWW-Authenticate": "Bearer"})
+
+    # Act
+    status, cuerpo, cabeceras = await _responder(excepcion)
+
+    # Assert
+    assert status == 401
+    assert cuerpo == {"codigo": "NO_AUTENTICADO", "mensaje": "Token inválido"}
+    assert cabeceras["www-authenticate"] == "Bearer"
+
+
+# ---------------------------------------------------------------------------
+# Base de datos: conflicto (409) o no disponible (503)
+# ---------------------------------------------------------------------------
+
+async def test_una_violacion_de_integridad_responde_409_conflicto_de_datos():
+    # Arrange
+    excepcion = IntegrityError("INSERT ...", {}, Exception("duplicate key value"))
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 409
+    assert cuerpo["codigo"] == "CONFLICTO_DE_DATOS"
+    assert "duplicate key" not in cuerpo["mensaje"]
+
+
+async def test_un_dato_que_la_base_rechaza_responde_400_solicitud_invalida():
+    # Arrange — p. ej. un texto más largo que la columna o con un carácter NUL
+    excepcion = DataError("INSERT ...", {}, Exception("value too long for type character varying(500)"))
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 400
+    assert cuerpo["codigo"] == "SOLICITUD_INVALIDA"
+    assert "character varying" not in cuerpo["mensaje"]
+
+
+@pytest.mark.parametrize(
+    "excepcion",
+    [
+        OperationalError("SELECT 1", {}, Exception("connection refused")),
+        InterfaceError("SELECT 1", {}, Exception("connection is closed")),
+        DBAPIError("SELECT 1", {}, Exception("connection lost"), connection_invalidated=True),
+        TimeoutDelPool("QueuePool limit reached"),
+        ConnectionRefusedError(10061, "conexión rechazada"),
+        OSError("red inalcanzable"),
+        TimeoutError("tiempo agotado"),
+        asyncpg.exceptions.ConnectionDoesNotExistError("connection was closed"),
+        asyncpg.exceptions.CannotConnectNowError("the database system is starting up"),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+async def test_una_base_inalcanzable_responde_503_servicio_no_disponible(excepcion):
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 503
+    assert cuerpo["codigo"] == "SERVICIO_NO_DISPONIBLE"
+    assert str(excepcion) not in cuerpo["mensaje"]
+
+
+class _ErrorDelDriver(Exception):
+    """Error del driver tal como lo adapta SQLAlchemy para asyncpg: trae `sqlstate`."""
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(f"sqlstate {sqlstate}")
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize(
+    ("sqlstate", "status_esperado", "codigo_esperado"),
+    [
+        ("22001", 400, "SOLICITUD_INVALIDA"),  # valor demasiado largo para la columna
+        ("22P05", 400, "SOLICITUD_INVALIDA"),  # carácter no traducible (NUL)
+        ("23505", 409, "CONFLICTO_DE_DATOS"),  # clave única duplicada
+        ("08006", 503, "SERVICIO_NO_DISPONIBLE"),  # conexión perdida
+        ("57P01", 503, "SERVICIO_NO_DISPONIBLE"),  # el servidor se está apagando
+    ],
+)
+async def test_un_dbapi_error_generico_se_clasifica_por_su_sqlstate(
+    sqlstate, status_esperado, codigo_esperado
 ):
-    # Arrange
-    manejador = app.exception_handlers[type(excepcion)]
-
-    # Act — los manejadores no usan el `request`, por eso se pasa None
-    respuesta = await manejador(None, excepcion)
-
-    # Assert
-    cuerpo = json.loads(respuesta.body)
-    assert respuesta.status_code == status_esperado
-    assert cuerpo["tipo"] == tipo_esperado
-    assert cuerpo["detail"] == str(excepcion)
-
-
-async def test_el_detalle_de_la_respuesta_reproduce_el_mensaje_del_dominio():
-    # Arrange — el mensaje lo escribe el dominio; la capa HTTP no lo reescribe
-    calendario_id = uuid4()
-    excepcion = CalendarioNoEncontradoError(calendario_id)
-    manejador = app.exception_handlers[CalendarioNoEncontradoError]
+    # Arrange — el adaptador de asyncpg no siempre usa la subclase (DataError, IntegrityError…)
+    excepcion = DBAPIError("INSERT ...", {}, _ErrorDelDriver(sqlstate))
 
     # Act
-    respuesta = await manejador(None, excepcion)
+    status, cuerpo, _ = await _responder(excepcion)
 
     # Assert
-    cuerpo = json.loads(respuesta.body)
-    assert str(calendario_id) in cuerpo["detail"]
+    assert status == status_esperado
+    assert cuerpo["codigo"] == codigo_esperado
 
 
-def test_toda_excepcion_de_dominio_declarada_tiene_un_manejador_registrado():
-    """Red de seguridad: una excepción nueva sin manejador acabaría en un 500.
-
-    Recorre las excepciones que exporta `domain.exceptions` y exige que cada una
-    esté registrada, **salvo** las de `SIN_MANEJADOR_CONOCIDO`, que tienen su
-    propio test documentando el hueco. Si mañana se añade otra y se olvida el
-    manejador, este test lo dice antes de que un cliente reciba un error opaco.
-    """
-    # Arrange
-    declaradas = {
-        getattr(excepciones_de_dominio, nombre)
-        for nombre in excepciones_de_dominio.__all__
-    } - {CateringDomainError} - SIN_MANEJADOR_CONOCIDO
+async def test_un_dbapi_error_que_no_es_de_conexion_responde_500_residual():
+    # Arrange — p. ej. un SQL mal escrito: es un bug del servidor, no una caída
+    excepcion = DBAPIError("SELEC 1", {}, Exception("syntax error"))
 
     # Act
-    registradas = set(app.exception_handlers)
+    status, cuerpo, _ = await _responder(excepcion)
 
     # Assert
-    assert declaradas <= registradas, (
-        "Sin manejador HTTP: "
-        f"{sorted(e.__name__ for e in declaradas - registradas)}"
-    )
+    assert status == 500
+    assert cuerpo == {"codigo": "ERROR_INTERNO", "mensaje": MENSAJE_ERROR_INTERNO}
 
 
-def test_direccion_habitual_no_encontrada_no_tiene_manejador_y_acaba_en_500():
-    """Hallazgo: `DireccionHabitualNoEncontradaError` no tiene manejador.
+# ---------------------------------------------------------------------------
+# Residual: 500 con mensaje fijo
+# ---------------------------------------------------------------------------
 
-    `PATCH /calendarios/{id}/entregas/{fecha}/direccion-habitual` con un nombre
-    no registrado responde **500** en lugar de 404. No se modificó `src/`: este
-    test fija el comportamiento actual. El día que se registre el manejador,
-    fallará — entonces hay que moverla a `CASOS` y vaciar `SIN_MANEJADOR_CONOCIDO`.
-    """
-    # Act / Assert
-    assert DireccionHabitualNoEncontradaError not in app.exception_handlers
-
-
-def test_un_value_error_del_dominio_no_tiene_manejador_y_acaba_en_500():
-    """Hallazgo: `DireccionEntrega` lanza `ValueError` ante una dirección vacía y
-    no hay un manejador genérico de `ValueError` (ms-plan-nutricional sí lo tiene
-    y responde 422 `VALOR_INVALIDO`). Hoy esa petición termina en 500."""
-    # Act / Assert
-    assert ValueError not in app.exception_handlers
-
-
-def test_los_casos_probados_cubren_todas_las_excepciones_con_manejador():
-    """Evita que la tabla `CASOS` se quede atrás respecto a los manejadores."""
+async def test_una_excepcion_inesperada_responde_500_con_mensaje_fijo_sin_detalles():
     # Arrange
-    probadas = {type(excepcion) for excepcion, _, _ in CASOS}
-    registradas = {
-        clase
-        for clase in app.exception_handlers
-        if isinstance(clase, type) and issubclass(clase, CateringDomainError)
-    }
+    excepcion = RuntimeError("password=secreto en la cadena de conexión")
 
-    # Act / Assert
-    assert registradas == probadas
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 500
+    assert cuerpo == {"codigo": "ERROR_INTERNO", "mensaje": MENSAJE_ERROR_INTERNO}
+    assert "secreto" not in MENSAJE_ERROR_INTERNO
+
+
+def test_la_app_registra_el_manejador_residual_sobre_exception():
+    # Act / Assert — Starlette solo instala el residual si la clave es `Exception`
+    assert Exception in app.exception_handlers

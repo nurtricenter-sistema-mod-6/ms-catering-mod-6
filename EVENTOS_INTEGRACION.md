@@ -23,7 +23,7 @@
 | Routing key | `entidad.participio` en minúsculas: `plan_nutricional.creado`, `calendario.cancelado`, `servicio.contratado` |
 | Cuerpo | El JSON del evento **directo, sin sobre** (los bloques «datos» de este documento son el cuerpo completo) |
 | Metadatos | Propiedades AMQP: `message_id` (id de la fila del outbox, para idempotencia), `type` (nombre del evento en PascalCase), `timestamp`, `content_type=application/json`, `delivery_mode=persistent` |
-| Colas | Una cola durable por microservicio: `ms-plan-nutricional.eventos`, `ms-catering.eventos` |
+| Colas | Una cola durable por microservicio: `ms-plan-nutricional.eventos`, `ms-catering.eventos`. Dead letters (M2): exchange `nurtricenter.events.dlx` (direct) y cola `ms-catering.eventos.dlq` |
 | Formatos | Ids UUID en texto, fechas `YYYY-MM-DD`, decimales como texto (`"2000.00"`). Los consumidores aceptan camelCase (productores .NET) y snake_case |
 
 **Tabla de routing keys del grupo**
@@ -35,6 +35,10 @@
 | DireccionEntregaCambiada | `direccion_entrega.cambiada` | ms-catering |
 | DiaSinEntregaMarcado | `dia_sin_entrega.marcado` | ms-catering |
 | CalendarioEntregaCancelado / Completado | `calendario.cancelado` · `calendario.completado` | ms-catering |
+| CalendarioRechazado (saga S22) | `calendario.rechazado` | ms-catering |
+| DiaReposicionAgregado | `dia_reposicion.agregado` | ms-catering |
+| EntregasDelDiaConfirmadas (corte D-1, S11) | `entregas_del_dia.confirmadas` | ms-catering |
+| ContratoAnulado (saga S22) | `contrato.anulado` | ms-contratos-facturacion |
 | ServicioContratado | `servicio.contratado` *(a confirmar con ms-contratos-facturacion)* | ms-contratos-facturacion |
 | ContratoCancelado / ContratoCompletado | `contrato.cancelado` · `contrato.completado` *(a confirmar)* | ms-contratos-facturacion |
 | PacienteRegistrado | `paciente.registrado` | ms-pacientes |
@@ -187,11 +191,48 @@ Siempre con ≥ 2 días de anticipación: lo garantiza el agregado.
 
 ### 3.4 `EntregasDelDiaConfirmadas`
 
-**Cuándo:** un proceso programado de ms-catering (*nuevo, a implementar*). Por la
-regla de anticipación (HU-28), las entregas del día **D** solo se pueden modificar
-hasta **D-2**; a partir de **D-1** quedan congeladas. Ese día se publica la lista
-definitiva, justo a tiempo para la "orden de producción consolidada la tarde
-anterior" (HU-32). Es el mismo consolidado que `GET /calendarios/entregas/fecha/{fecha}` (HU-29).
+**Cuándo (implementado en P4, S11):** el job `TareaCorteEntregas`
+(`infrastructure/tareas/corte_entregas.py`) revisa cada `CORTE_INTERVALO_SEGUNDOS` (60 s) si ya
+pasó la hora de corte `CORTE_HORA` (por defecto `18:00`) en **America/La_Paz**. Si el corte de
+mañana todavía no existe, lo registra en `cortes_entregas` y deja el mensaje en el outbox en la
+misma transacción. Por la regla de anticipación (HU-28), las entregas del día **D** solo se
+pueden modificar hasta **D-2**; en **D-1** ya están congeladas, así que la lista es definitiva,
+justo a tiempo para la "orden de producción consolidada la tarde anterior" (HU-32).
+
+- **Un mensaje por fecha.** La clave primaria `cortes_entregas.fecha_entrega` hace idempotente el
+  corte, también con varias réplicas: la segunda choca y no publica nada.
+- **Sin entregas, sin mensaje.** Si nadie recibe ese día, el corte se registra pero no se publica.
+- **Contrato vigente del catálogo:** `ESTADO-IMPLEMENTACION.md` §5.1. El payload real (snake_case,
+  sin sobre) es:
+
+```json
+{
+  "fecha_entrega": "2026-01-06",
+  "entregas": [
+    {
+      "entrega_id": "77777777-7777-4777-8777-777777777777",
+      "calendario_id": "66666666-6666-4666-8666-666666666666",
+      "contrato_id": "44444444-4444-4444-8444-444444444444",
+      "paciente_id": "22222222-2222-4222-8222-222222222222",
+      "plan_nutricional_id": "11111111-1111-4111-8111-111111111111",
+      "numero_dia": 6,
+      "direccion_entrega": {
+        "direccion": "Calle Libertad 456, piso 3",
+        "referencia": "Oficina 3B",
+        "zona": "Centro",
+        "latitud": null,
+        "longitud": null
+      }
+    }
+  ]
+}
+```
+
+`contrato_id` es `null` en los calendarios creados por un admin con `POST /calendarios` (L25).
+Una entrega cuya dirección nunca se definió sale con «Por definir»: está en disputa en INC-3
+(`INCOHERENCIAS.md` de la raíz).
+
+La propuesta original (con sobre) era:
 
 ```json
 {
@@ -286,6 +327,56 @@ existe en el dominio; falta el proceso programado que lo invoque).
 |---|---|
 | **ms-evaluacion-seguimiento** | Cierra el ciclo de recordatorios quincenales (HU-12). |
 | **ms-contratos-facturacion** | El paciente deja de tener catering activo (HU-24). |
+
+---
+
+### 3.7 `CalendarioRechazado` — respuesta de la saga (S22)
+
+**Cuándo:** al consumir `servicio.contratado` (CATERING) cuando el calendario no se puede crear.
+No es un evento del agregado (el calendario no llega a existir): el repositorio lo escribe en el
+outbox en la misma transacción que el inbox del mensaje recibido. Nunca se falla en silencio.
+
+```json
+{
+  "contrato_id": "44444444-4444-4444-8444-444444444444",
+  "paciente_id": "22222222-2222-4222-8222-222222222222",
+  "motivo_codigo": "DURACION_INVALIDA",
+  "motivo": "La duración del calendario debe ser de 15 o 30 días (se pidieron 20)."
+}
+```
+
+| `motivo_codigo` | Cuándo |
+|---|---|
+| `DURACION_INVALIDA` | `duracionDias` no es 15 ni 30, o no es un entero (I-C1). |
+| `FECHAS_INVALIDAS` | `fechaInicio` no es una fecha válida, o la fecha de fin quedaría antes que la de inicio (I-C2). |
+| `CALENDARIO_SOLAPADO` | El paciente ya tiene un calendario activo (I-C3). |
+
+Un `servicio.contratado` sin `contratoId` o sin `pacienteId` no permite responder: incumple el
+contrato y va a la DLQ. Uno repetido para un contrato que ya tiene calendario no hace nada.
+
+| Consumidor | Para qué lo usa |
+|---|---|
+| **ms-contratos-facturacion** | Compensa la saga: anula el contrato (`ANULADO`) y publica `contrato.anulado`. |
+
+`calendario.creado` (§3.1) lleva ahora `contrato_id` (null si el calendario lo creó un admin): con
+él ms-contratos confirma el contrato y emite la factura.
+
+### 3.8 `DiaReposicionAgregado` (T17, S17)
+
+**Cuándo:** `CalendarioEntrega.agregar_dia_reposicion` (al consumir `incidencia_entrega.registrada`
+con un motivo imputable a la empresa). Informativo (M8): hoy nadie lo consume con efecto; producción
+recibe la entrega nueva en el corte D-1 del día que corresponda.
+
+```json
+{
+  "calendario_id": "66666666-6666-4666-8666-666666666666",
+  "entrega_id": "88888888-8888-4888-8888-888888888888",
+  "paciente_id": "22222222-2222-4222-8222-222222222222",
+  "fecha_entrega": "2026-01-16",
+  "fecha_fin": "2026-01-16",
+  "motivo": "PAQUETE_DANADO"
+}
+```
 
 ---
 
@@ -472,8 +563,13 @@ su calendario (HU-25) qué días ya recibió.
 2. **Relay** (`infrastructure/messaging/outbox_relay.py`) con `FOR UPDATE SKIP LOCKED`: con 3
    réplicas, cada evento lo publica una sola.
 3. **Consumidor idempotente** (cola `ms-catering.eventos`, inbox `eventos_procesados`):
-   - `servicio.contratado` (CATERING) → crea el calendario (dirección provisional «Por definir»);
-     si el paciente ya tiene uno activo, no crea otro (cubre el hallazgo 3 de `tests/README.md` §8.2).
+   - `servicio.contratado` (CATERING) → crea el calendario con su `contrato_id` (dirección
+     provisional «Por definir», ver INC-3) y publica `calendario.creado`; si no puede (duración que no
+     es 15 o 30, fechas inválidas o calendario activo del paciente) publica `calendario.rechazado`
+     (§3.7). Uno repetido para el mismo contrato no hace nada.
+   - `contrato.anulado` (CATERING, saga S22) → descarta el calendario del contrato si llegó a
+     crearse (estado `DESCARTADO`, sus entregas programadas quedan canceladas, sin evento). Es
+     idempotente: un segundo `contrato.anulado`, o uno sin calendario, no hace nada.
    - `plan_nutricional.creado` → vincula el plan al calendario activo.
    - `contrato.cancelado` (CATERING) → cancela el calendario (publica `calendario.cancelado`).
    - `contrato.completado` (CATERING) → completa el calendario (publica `calendario.completado`).
@@ -482,8 +578,17 @@ su calendario (HU-25) qué días ya recibió.
      Un evento de contrato sin `tipoServicio` se ignora.
    - `incidencia_entrega.registrada` (de ms-logistica-entrega) → si el motivo es imputable a la
      empresa (`PAQUETE_DANADO`), agrega un día de reposición al final del calendario
-     (`CalendarioEntrega.agregar_dia_reposicion`).
-4. **Pendiente:** el proceso programado de `EntregasDelDiaConfirmadas` (diario, inicio de D-1).
+     (`CalendarioEntrega.agregar_dia_reposicion`) y publica `dia_reposicion.agregado` (§3.8).
+4. **Política de reintento y dead letters (M2, M3):** el consumidor declara el exchange
+   `nurtricenter.events.dlx` (direct), la cola `ms-catering.eventos.dlq` y la cola principal con
+   `x-dead-letter-exchange`. Un contrato incumplido (sin manejador, JSON inválido, campo faltante o
+   mal tipado) o una regla de negocio incumplida va **directo** a la DLQ; cualquier otro fallo se
+   considera transitorio: se reintenta **una vez** y, si vuelve a fallar (`redelivered`), va a la DLQ.
+   Nunca se descarta un mensaje ni se reencola para siempre.
+   > Si en tu broker ya existe `ms-catering.eventos` declarada sin argumentos, RabbitMQ rechaza la
+   > nueva declaración (`PRECONDITION_FAILED`): bórrala una vez en desarrollo.
+5. **Corte D-1** (`EntregasDelDiaConfirmadas`, §3.4): job diario en la víspera, después de la hora
+   de corte de La Paz. Arranca junto con el relay y el consumidor (cuando hay `RABBITMQ_URL`).
 
 ## 7. Integraciones síncronas que ya existen (REST, con contrato Pact)
 
@@ -497,7 +602,7 @@ su calendario (HU-25) qué días ya recibió.
 
 | Equipo | Qué necesito acordar |
 |---|---|
-| ms-contratos-facturacion (BC4) | Publicar `ContratoServicioRegistrado` (con `direccion_entrega` para catering) y `ContratoServicioCancelado`. Consumir `CalendarioEntregaCreado` / `Cancelado` / `Completado` para HU-24. |
+| ms-contratos-facturacion (BC4) | ✅ Saga de catering (S22): consume `calendario.creado` (con `contrato_id`) y `calendario.rechazado`, publica `contrato.anulado`. Pendiente: la dirección de entrega en `servicio.contratado` (INC-3). |
 | ms-evaluacion-seguimiento (BC2) | Consumir `CalendarioEntregaCreado` / `Cancelado` / `Completado` para el recordatorio quincenal (HU-12). |
 | ms-produccion-alimentos (BC6) | Consumir `EntregasDelDiaConfirmadas`, `DiaSinEntregaMarcado`, `DireccionEntregaCambiada`. Publicar `EtiquetaPaqueteGenerada`. |
 | ms-logistica-entrega (BC7) | Consumir `EntregasDelDiaConfirmadas`, `DireccionEntregaCambiada`, `DiaSinEntregaMarcado`, `CalendarioEntregaCancelado`. Publicar `DireccionGeolocalizada` y `PaqueteEntregado`. |

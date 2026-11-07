@@ -15,10 +15,19 @@ from catering.domain.model import (
     EstadoCalendario,
     EstadoEntrega,
 )
+import catering.infrastructure.persistence.auditoria  # noqa: F401  (registra el before_flush de S23)
+from catering.domain.model.corte import EntregasDelDiaConfirmadas
+from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories import CalendarioEntregaRepository
-from catering.infrastructure.messaging.eventos_integracion import a_mensaje
+from catering.infrastructure.messaging.eventos_integracion import (
+    MensajeIntegracion,
+    a_mensaje,
+    corte_a_mensaje,
+    rechazo_a_mensaje,
+)
 from catering.infrastructure.persistence.orm_models import (
     CalendarioEntregaORM,
+    CorteEntregasORM,
     OutboxORM,
     DiaSinEntregaORM,
     DireccionHabitualORM,
@@ -45,6 +54,8 @@ def _entrega_from_orm(row: EntregaORM) -> Entrega:
         estado=EstadoEntrega(row.estado),
         direccion=_direccion_from_orm(row),
         plan_nutricional_id=row.plan_nutricional_id,
+        fecha_creacion=row.fecha_creacion,
+        fecha_modificacion=row.fecha_modificacion,
     )
 
 
@@ -56,6 +67,8 @@ def _dir_habitual_from_orm(row: DireccionHabitualORM) -> DireccionHabitual:
         nombre=row.nombre,
         direccion=_direccion_from_orm(row),
         es_principal=row.es_principal,
+        fecha_creacion=row.fecha_creacion,
+        fecha_modificacion=row.fecha_modificacion,
     )
 
 
@@ -73,6 +86,9 @@ def _calendario_from_orm(row: CalendarioEntregaORM) -> CalendarioEntrega:
         direcciones_habituales=dirs_habituales,
         dias_sin_entrega=dias_sin,
         plan_nutricional_id=row.plan_nutricional_id,
+        contrato_id=row.contrato_id,
+        fecha_creacion=row.fecha_creacion,
+        fecha_modificacion=row.fecha_modificacion,
     )
 
 
@@ -128,15 +144,38 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
         # Transactional Outbox: los eventos se insertan en la MISMA sesión que el agregado,
         # así se confirman (o se descartan) junto con él. El relay los publica después.
         for evento in calendario.extraer_eventos():
-            mensaje = a_mensaje(evento, calendario)
-            self._session.add(
-                OutboxORM(
-                    tipo=mensaje.tipo,
-                    routing_key=mensaje.routing_key,
-                    payload=mensaje.payload,
-                    ocurrido_en=mensaje.ocurrido_en,
-                )
+            self._al_outbox(a_mensaje(evento, calendario))
+
+    def _al_outbox(self, mensaje: MensajeIntegracion) -> None:
+        self._session.add(
+            OutboxORM(
+                tipo=mensaje.tipo,
+                routing_key=mensaje.routing_key,
+                payload=mensaje.payload,
+                ocurrido_en=mensaje.ocurrido_en,
             )
+        )
+
+    async def registrar_rechazo(self, rechazo: CalendarioRechazado) -> None:
+        # S22: sin agregado que guardar; la respuesta de la saga va al outbox de esta transacción.
+        self._al_outbox(rechazo_a_mensaje(rechazo))
+
+    async def corte_registrado(self, fecha_entrega: date) -> bool:
+        return await self._session.get(CorteEntregasORM, fecha_entrega) is not None
+
+    async def registrar_corte(self, corte: EntregasDelDiaConfirmadas) -> None:
+        # S11: la fila del corte y su mensaje van juntos; la PK de la fecha evita un segundo corte.
+        self._session.add(
+            CorteEntregasORM(
+                fecha_entrega=corte.fecha_entrega,
+                total_entregas=len(corte.entregas),
+                confirmado_en=corte.confirmado_en,
+            )
+        )
+        # Sin entregas no hay nada que producir: el corte queda registrado pero no se publica.
+        if corte.entregas:
+            self._al_outbox(corte_a_mensaje(corte))
+        await self._session.flush()
 
     async def _persistir(self, calendario: CalendarioEntrega) -> None:
         # Se recarga la fila con sus colecciones. `session.get()` no basta: la
@@ -158,6 +197,7 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
                 fecha_fin=calendario.fecha_fin,
                 estado=calendario.estado.value,
                 plan_nutricional_id=calendario.plan_nutricional_id,
+                contrato_id=calendario.contrato_id,
             )
             for entrega in calendario.entregas:
                 orm.entregas.append(_entrega_to_orm(entrega))
@@ -225,6 +265,16 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
         stmt = (
             select(CalendarioEntregaORM)
             .where(CalendarioEntregaORM.id == id)
+            .options(*_EAGER)
+        )
+        result = await self._session.execute(stmt)
+        row = result.unique().scalar_one_or_none()
+        return _calendario_from_orm(row) if row else None
+
+    async def obtener_por_contrato(self, contrato_id: UUID) -> CalendarioEntrega | None:
+        stmt = (
+            select(CalendarioEntregaORM)
+            .where(CalendarioEntregaORM.contrato_id == contrato_id)
             .options(*_EAGER)
         )
         result = await self._session.execute(stmt)

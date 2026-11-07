@@ -9,6 +9,7 @@ from catering.infrastructure.config import settings
 from catering.infrastructure.discovery.consul import RegistroConsul
 from catering.infrastructure.messaging.consumidor import ConsumidorEventos
 from catering.infrastructure.messaging.outbox_relay import OutboxRelay
+from catering.infrastructure.tareas.corte_entregas import TareaCorteEntregas
 from catering.presentation.api.main import app, lifespan
 
 
@@ -18,6 +19,7 @@ def llamadas(monkeypatch) -> list[str]:
     for clase, inicio, fin in [
         (OutboxRelay, "iniciar", "detener"),
         (ConsumidorEventos, "iniciar", "detener"),
+        (TareaCorteEntregas, "iniciar", "detener"),
         (RegistroConsul, "iniciar", "desregistrar"),
     ]:
         nombre = clase.__name__
@@ -60,9 +62,11 @@ async def test_lifespan_con_broker_y_consul_arranca_y_detiene_los_procesos(monke
         "RegistroConsul.iniciar",
         "OutboxRelay.iniciar",
         "ConsumidorEventos.iniciar",
+        "TareaCorteEntregas.iniciar",
     ]
-    assert llamadas[3:] == [
+    assert llamadas[4:] == [
         "OutboxRelay.detener",
         "ConsumidorEventos.detener",
+        "TareaCorteEntregas.detener",
         "RegistroConsul.detener",
     ]

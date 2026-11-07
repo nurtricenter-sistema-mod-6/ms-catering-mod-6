@@ -129,9 +129,9 @@ entrega y ya no es modificable.
 
 ## Bonus — Reglas de negocio en vivo
 
-Cada intento inválido devuelve un código HTTP distinto y un campo `tipo` que identifica la regla.
+Cada intento inválido devuelve un código HTTP y el cuerpo `{"codigo", "mensaje"}` (S19). Las reglas de negocio responden 400 y los conflictos 409; no hay 422. La autenticación está activada: cada petición lleva `Authorization: Bearer <token>`.
 
-### B.1 — Anticipación mínima de 2 días → `422 ANTICIPACION_INSUFICIENTE`
+### B.1 — Anticipación mínima de 2 días → `400 ANTICIPACION_INSUFICIENTE`
 
 Intenta cambiar la dirección de una entrega de **hoy o mañana**:
 
@@ -148,7 +148,7 @@ Esta regla se puede consultar sin efectos secundarios:
 `GET /calendarios/verificar-modificacion?fecha_entrega=2026-09-02&fecha_solicitud=2026-09-01`
 → `{ "puede_modificar": false, "dias_faltantes": 1 }`
 
-### B.2 — Fecha fuera del rango del calendario → `422 FECHA_FUERA_DE_RANGO`
+### B.2 — Fecha fuera del rango del calendario → `400 FECHA_FUERA_DE_RANGO`
 
 Usa una fecha posterior a `fecha_fin` en cualquiera de los `PATCH`. No existe entrega ese día.
 

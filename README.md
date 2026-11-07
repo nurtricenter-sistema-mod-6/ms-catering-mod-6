@@ -162,6 +162,9 @@ classDiagram
 - Toda `Entrega` pertenece a un único `CalendarioEntrega`.
 - Toda `Entrega` siempre posee una `DireccionEntrega`.
 - Toda `Entrega` siempre posee un `EstadoEntrega` válido.
+- **I-C1** (T17, S17): un calendario cubre **15 o 30 días** (`crear` / `crear_para_contrato` → `DuracionInvalidaError`).
+- **I-C2**: `fecha_fin >= fecha_inicio` (`FechasInvalidasError`).
+- **I-C3**: un paciente tiene **a lo sumo un calendario activo**; otro sería un calendario solapado (`CalendarioSolapadoError`).
 
 ### Reglas de negocio
 
@@ -173,6 +176,11 @@ classDiagram
 | La fecha del cambio debe estar dentro del período | `_verificar_rango()` → `FechaFueraDeRangoError` |
 | No puede haber dos direcciones habituales con el mismo nombre | `registrar_direccion_habitual()` → `DireccionHabitualDuplicadaError` |
 | Cancelar calendario cancela todas las entregas `PROGRAMADA` | `cancelar_calendario()` itera y cancela en cascada |
+| Agregar un día de reposición se publica (T17) | `agregar_dia_reposicion()` emite `DiaReposicionAgregado` → `dia_reposicion.agregado` |
+| Un contrato anulado descarta su calendario (S22) | `descartar()`: estado `DESCARTADO`, idempotente, sin evento |
+| "Hoy" del negocio en America/La_Paz (S21) | Puerto `Reloj` (`application/reloj.py`); nunca `date.today()` en la lógica |
+| Corte D-1 de las entregas de mañana (S11) | `ConfirmarEntregasDelDiaUseCase` + job `TareaCorteEntregas` → `entregas_del_dia.confirmadas` |
+| Fechas de auditoría (S23) | `fecha_creacion` / `fecha_modificacion` las fija `infrastructure/persistence/auditoria.py`; un cambio en una entrega (también en su `DireccionEntrega`) mueve la fecha del calendario |
 
 ---
 
@@ -194,17 +202,29 @@ sin tocar el dominio.
 
 ## Excepciones de Dominio
 
-| Excepción | HTTP | Situación |
+Todo error responde `{"codigo", "mensaje"}` (S19, `presentation/api/errores.py`). Ninguna entrada del cliente produce un 500.
+
+| Excepción / caso | HTTP | `codigo` |
 |---|---|---|
-| `AnticipacionInsuficienteError` | 422 | Cambio solicitado con menos de 2 días de anticipación |
-| `FechaFueraDeRangoError` | 422 | Fecha fuera del período del calendario |
-| `EntregaNoEncontradaError` | 404 | No existe entrega para la fecha indicada |
-| `EntregaNoModificableError` | 409 | Entrega ya entregada, cancelada o marcada sin entrega |
-| `CalendarioInactivoError` | 409 | Calendario completado o cancelado |
-| `DireccionHabitualDuplicadaError` | 409 | Ya existe una dirección habitual con ese nombre |
-| `CalendarioNoEncontradoError` | 404 | No existe calendario con el ID indicado |
-| `PacienteNoEncontradoError` | 404 | ms-pacientes no reconoce al paciente (adaptador `PacienteGatewayHttp`) |
-| `DireccionHabitualNoEncontradaError` | **500** ⚠️ | Sin manejador HTTP todavía — hallazgo documentado en `tests/README.md` §8 |
+| `AnticipacionInsuficienteError` | 400 | `ANTICIPACION_INSUFICIENTE` |
+| `FechaFueraDeRangoError` | 400 | `FECHA_FUERA_DE_RANGO` |
+| `DuracionInvalidaError` (I-C1) | 400 | `DURACION_INVALIDA` |
+| `FechasInvalidasError` (I-C2) | 400 | `FECHAS_INVALIDAS` |
+| Cuerpo, ruta o `ValueError` de un objeto de valor | 400 | `SOLICITUD_INVALIDA` |
+| Sin token / token inválido | 401 | `NO_AUTENTICADO` |
+| Rol insuficiente · paciente sin claim `paciente_id` · calendario ajeno | 403 | `ACCESO_DENEGADO` |
+| `CalendarioNoEncontradoError` (también en lecturas) | 404 | `CALENDARIO_NO_ENCONTRADO` |
+| `EntregaNoEncontradaError` | 404 | `ENTREGA_NO_ENCONTRADA` |
+| `DireccionHabitualNoEncontradaError` | 404 | `DIRECCION_HABITUAL_NO_ENCONTRADA` |
+| `PacienteNoEncontradoError` | 404 | `PACIENTE_NO_ENCONTRADO` |
+| Ruta inexistente / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
+| `EntregaNoModificableError` | 409 | `ENTREGA_NO_MODIFICABLE` |
+| `CalendarioInactivoError` | 409 | `CALENDARIO_INACTIVO` |
+| `DireccionHabitualDuplicadaError` | 409 | `DIRECCION_HABITUAL_DUPLICADA` |
+| `CalendarioSolapadoError` (I-C3) | 409 | `CALENDARIO_SOLAPADO` |
+| Violación de integridad en la base | 409 | `CONFLICTO_DE_DATOS` |
+| Base de datos inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
+| Bug real del servidor | 500 | `ERROR_INTERNO` (mensaje fijo) |
 
 ---
 

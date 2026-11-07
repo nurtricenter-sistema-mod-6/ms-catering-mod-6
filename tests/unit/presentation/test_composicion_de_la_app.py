@@ -19,10 +19,12 @@ import inspect
 
 from fastapi.routing import APIRoute
 
+from catering.application.reloj import Reloj
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.domain.services import ValidadorCambioCalendarioService
 from catering.infrastructure.config import settings
 from catering.infrastructure.persistence.database import AsyncSessionFactory, engine
+from catering.infrastructure.reloj import RelojSistema
 from catering.presentation.api.main import app
 from catering.presentation.api.routers import calendarios
 
@@ -147,3 +149,23 @@ def test_la_fabrica_de_sesiones_apunta_a_la_base_de_datos_configurada():
     assert AsyncSessionFactory.kw["bind"] is engine
     # `expire_on_commit=False` es lo que permite leer el agregado tras el commit
     assert AsyncSessionFactory.kw["expire_on_commit"] is False
+
+
+def test_el_router_inyecta_el_puerto_del_reloj_y_entrega_el_reloj_del_sistema():
+    """S21: el "hoy" del negocio sale de un reloj inyectable (America/La_Paz)."""
+    # Act
+    anotacion = inspect.signature(calendarios._get_reloj).return_annotation
+    reloj = calendarios._get_reloj()
+
+    # Assert
+    assert anotacion is Reloj
+    assert isinstance(reloj, RelojSistema)
+
+
+def test_el_router_no_calcula_la_fecha_de_solicitud_con_date_today():
+    # Arrange
+    codigo = inspect.getsource(calendarios)
+
+    # Act / Assert
+    assert "date.today(" not in codigo
+    assert "datetime.now(" not in codigo

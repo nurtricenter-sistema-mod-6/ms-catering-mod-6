@@ -10,7 +10,7 @@ Las pruebas de integración (`tests/integration/`) **no** usan nada de aquí: ti
 su propio `conftest.py` y trabajan sin dobles, contra PostgreSQL real.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -19,8 +19,10 @@ import pytest
 from catering.domain.model import (
     CalendarioEntrega,
     DireccionEntrega,
+    Entrega,
     EstadoCalendario,
 )
+from catering.domain.model.calendario_entrega import DURACIONES_PERMITIDAS
 from catering.domain.repositories import CalendarioEntregaRepository
 
 # Fechas fijas: los tests nunca deben depender de "hoy", o dejarían de ser
@@ -69,6 +71,10 @@ def construir_calendario(direccion_domicilio):
         cal = construir_calendario(fecha_fin=date(2026, 1, 1))         # un solo día
         cal = construir_calendario(estado=EstadoCalendario.CANCELADO)  # no modificable
         cal = construir_calendario(plan_nutricional_id=uuid4())
+
+    `crear` exige 15 o 30 días (I-C1, S17). Un rango más corto, útil para no repetir días
+    en un test, se arma rehidratando por el constructor (que no valida), igual que PAUSADO:
+    ese calendario no trae el evento CalendarioEntregaCreado.
     """
 
     def _construir(
@@ -77,13 +83,35 @@ def construir_calendario(direccion_domicilio):
         estado: EstadoCalendario = EstadoCalendario.ACTIVO,
         plan_nutricional_id=None,
     ) -> CalendarioEntrega:
-        calendario = CalendarioEntrega.crear(
-            paciente_id=uuid4(),
-            fecha_inicio=fecha_inicio,
-            fecha_fin=fecha_fin,
-            direccion_default=direccion_domicilio,
-            plan_nutricional_id=plan_nutricional_id,
-        )
+        if (fecha_fin - fecha_inicio).days + 1 in DURACIONES_PERMITIDAS:
+            calendario = CalendarioEntrega.crear(
+                paciente_id=uuid4(),
+                fecha_inicio=fecha_inicio,
+                fecha_fin=fecha_fin,
+                direccion_default=direccion_domicilio,
+                plan_nutricional_id=plan_nutricional_id,
+            )
+        else:
+            calendario_id = uuid4()
+            calendario = CalendarioEntrega(
+                id=calendario_id,
+                paciente_id=uuid4(),
+                fecha_inicio=fecha_inicio,
+                fecha_fin=fecha_fin,
+                estado=EstadoCalendario.ACTIVO,
+                entregas=[
+                    Entrega.crear(
+                        calendario_id=calendario_id,
+                        fecha=fecha_inicio + timedelta(days=i),
+                        direccion=direccion_domicilio,
+                        plan_nutricional_id=plan_nutricional_id,
+                    )
+                    for i in range((fecha_fin - fecha_inicio).days + 1)
+                ],
+                direcciones_habituales=[],
+                dias_sin_entrega=[],
+                plan_nutricional_id=plan_nutricional_id,
+            )
         # El estado se cambia al final: un calendario no ACTIVO ya no admite cambios.
         if estado is EstadoCalendario.CANCELADO:
             calendario.cancelar_calendario()

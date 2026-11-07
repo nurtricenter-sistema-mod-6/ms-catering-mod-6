@@ -285,7 +285,8 @@ def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
     contenido = archivo.read_text(encoding="utf-8")
 
     # Act
-    comprobaciones_de_tipo = contenido.count('["tipo"]')
+    # S19: el cuerpo de error es {codigo, mensaje}; el código es lo que antes era "tipo".
+    comprobaciones_de_tipo = contenido.count('["codigo"]')
     comprobaciones_de_status = contenido.count("status_code ==")
 
     # Assert — no todas las respuestas traen `tipo` (los 422 de Pydantic y los

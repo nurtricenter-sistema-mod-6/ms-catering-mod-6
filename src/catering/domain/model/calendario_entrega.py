@@ -1,13 +1,16 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID, uuid4
 
 from catering.domain.exceptions.catering_exceptions import (
     CalendarioInactivoError,
+    CalendarioSolapadoError,
     DireccionHabitualDuplicadaError,
     DireccionHabitualNoEncontradaError,
+    DuracionInvalidaError,
     EntregaNoEncontradaError,
     EntregaNoModificableError,
     FechaFueraDeRangoError,
+    FechasInvalidasError,
     AnticipacionInsuficienteError,
 )
 from catering.domain.model.direccion_habitual import DireccionHabitual
@@ -17,11 +20,15 @@ from catering.domain.model.eventos import (
     CalendarioEntregaCancelado,
     CalendarioEntregaCompletado,
     CalendarioEntregaCreado,
+    DiaReposicionAgregado,
     DiaSinEntregaMarcado,
     DireccionEntregaCambiada,
     EventoDominio,
 )
 from catering.domain.model.value_objects import AnticipacionMinima, DireccionEntrega, DiaSinEntrega
+
+# I-C1 (RN-01b): un calendario de catering cubre el período contratado, de 15 o 30 días.
+DURACIONES_PERMITIDAS = frozenset({15, 30})
 
 
 class CalendarioEntrega:
@@ -36,7 +43,11 @@ class CalendarioEntrega:
         direcciones_habituales: list[DireccionHabitual],
         dias_sin_entrega: list[DiaSinEntrega],
         plan_nutricional_id: UUID | None = None,
+        contrato_id: UUID | None = None,
+        fecha_creacion: datetime | None = None,
+        fecha_modificacion: datetime | None = None,
     ):
+        # Rehidratación: el constructor no valida (las reglas de creación viven en `crear`).
         self._id = id
         self._paciente_id = paciente_id
         self._fecha_inicio = fecha_inicio
@@ -46,6 +57,10 @@ class CalendarioEntrega:
         self._direcciones_habituales: list[DireccionHabitual] = direcciones_habituales
         self._dias_sin_entrega: list[DiaSinEntrega] = dias_sin_entrega
         self._plan_nutricional_id = plan_nutricional_id
+        self._contrato_id = contrato_id
+        # S23: las fija la capa de persistencia; el dominio solo las expone.
+        self._fecha_creacion = fecha_creacion
+        self._fecha_modificacion = fecha_modificacion
         self._eventos: list[EventoDominio] = []
 
     # ------------------------------------------------------------------
@@ -60,7 +75,23 @@ class CalendarioEntrega:
         fecha_fin: date,
         direccion_default: DireccionEntrega,
         plan_nutricional_id: UUID | None = None,
+        contrato_id: UUID | None = None,
+        calendario_activo_del_paciente: "CalendarioEntrega | None" = None,
     ) -> "CalendarioEntrega":
+        # I-C2: el orden de las fechas se valida antes que la duración.
+        if fecha_fin < fecha_inicio:
+            raise FechasInvalidasError(fecha_inicio, fecha_fin)
+        # I-C1 (RN-01b): 15 o 30 días, extremos incluidos.
+        dias = (fecha_fin - fecha_inicio).days + 1
+        if dias not in DURACIONES_PERMITIDAS:
+            raise DuracionInvalidaError(dias)
+        # I-C3: un solo calendario activo por paciente; otro sería un calendario solapado.
+        if (
+            calendario_activo_del_paciente is not None
+            and calendario_activo_del_paciente.estado == EstadoCalendario.ACTIVO
+        ):
+            raise CalendarioSolapadoError(paciente_id, calendario_activo_del_paciente.id)
+
         calendario_id = uuid4()
         entregas: list[Entrega] = []
         current = fecha_inicio
@@ -85,11 +116,40 @@ class CalendarioEntrega:
             direcciones_habituales=[],
             dias_sin_entrega=[],
             plan_nutricional_id=plan_nutricional_id,
+            contrato_id=contrato_id,
         )
         instance._eventos.append(
             CalendarioEntregaCreado(calendario_id=calendario_id, direccion_entrega=direccion_default)
         )
         return instance
+
+    @classmethod
+    def crear_para_contrato(
+        cls,
+        contrato_id: UUID,
+        paciente_id: UUID,
+        fecha_inicio: date,
+        duracion_dias: int,
+        direccion_default: DireccionEntrega,
+        plan_nutricional_id: UUID | None = None,
+        calendario_activo_del_paciente: "CalendarioEntrega | None" = None,
+    ) -> "CalendarioEntrega":
+        """Calendario de un contrato de catering (servicio.contratado, saga S22).
+
+        El contrato trae la duración, no la fecha de fin: se valida la duración primero (I-C1),
+        así un valor nulo o negativo responde DURACION_INVALIDA y no FECHAS_INVALIDAS.
+        """
+        if duracion_dias not in DURACIONES_PERMITIDAS:
+            raise DuracionInvalidaError(duracion_dias)
+        return cls.crear(
+            paciente_id=paciente_id,
+            fecha_inicio=fecha_inicio,
+            fecha_fin=fecha_inicio + timedelta(days=duracion_dias - 1),
+            direccion_default=direccion_default,
+            plan_nutricional_id=plan_nutricional_id,
+            contrato_id=contrato_id,
+            calendario_activo_del_paciente=calendario_activo_del_paciente,
+        )
 
     # ------------------------------------------------------------------
     # Properties
@@ -118,6 +178,18 @@ class CalendarioEntrega:
     @property
     def plan_nutricional_id(self) -> UUID | None:
         return self._plan_nutricional_id
+
+    @property
+    def contrato_id(self) -> UUID | None:
+        return self._contrato_id
+
+    @property
+    def fecha_creacion(self) -> datetime | None:
+        return self._fecha_creacion
+
+    @property
+    def fecha_modificacion(self) -> datetime | None:
+        return self._fecha_modificacion
 
     @property
     def entregas(self) -> list[Entrega]:
@@ -238,7 +310,7 @@ class CalendarioEntrega:
             if entrega.estado == EstadoEntrega.PROGRAMADA:
                 entrega.plan_nutricional_id = None
 
-    def agregar_dia_reposicion(self) -> Entrega:
+    def agregar_dia_reposicion(self, motivo: str | None = None) -> Entrega:
         """Repone una entrega fallida por causa de la empresa: agrega un día al final del período.
 
         La nueva entrega nace PROGRAMADA en la dirección de la última entrega del calendario
@@ -254,6 +326,15 @@ class CalendarioEntrega:
             plan_nutricional_id=self._plan_nutricional_id,
         )
         self._entregas.append(reposicion)
+        # T17 (S17): la reposición es un hecho del negocio y se publica.
+        self._eventos.append(
+            DiaReposicionAgregado(
+                calendario_id=self._id,
+                entrega_id=reposicion.id,
+                fecha_entrega=reposicion.fecha,
+                motivo=motivo,
+            )
+        )
         return reposicion
 
     def completar_calendario(self) -> None:
@@ -285,6 +366,20 @@ class CalendarioEntrega:
                 calendario_id=self._id, fechas_canceladas=tuple(sorted(canceladas))
             )
         )
+
+    def descartar(self) -> None:
+        """S22: el contrato se anuló (saga de catering) y el calendario no llega a usarse.
+
+        Idempotente: descartar un calendario ya descartado no hace nada. No emite evento:
+        `contrato.anulado` ya avisa a los demás servicios. Nunca se borra.
+        """
+        if self._estado == EstadoCalendario.DESCARTADO:
+            return
+        self._verificar_activo()
+        self._estado = EstadoCalendario.DESCARTADO
+        for entrega in self._entregas:
+            if entrega.estado == EstadoEntrega.PROGRAMADA:
+                entrega.cancelar()
 
     # ------------------------------------------------------------------
     # Private helpers

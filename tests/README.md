@@ -214,7 +214,7 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
-| `integration/test_calendarios_api_flujo_incorrecto.py` | 19 | 404 / 409 / 422 con su `tipo`, ausencia de escritura tras el fallo, y 3 hallazgos |
+| `integration/test_calendarios_api_flujo_incorrecto.py` | — | 400 / 404 / 409 con su `codigo` (S19), ausencia de escritura tras el fallo |
 | `integration/test_convenciones_del_entorno.py` | 14 | Guardián: mocks, borrados, aislamiento, naming, fechas, Postman |
 | `integration/test_calendarios_api_flujo_correcto.py` | 11 | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
 
@@ -319,10 +319,10 @@ AsyncSession* de SQLAlchemy 2.0):
 
 | # | Hallazgo | Efecto | Test que lo fija |
 |---|---|---|---|
-| 1 | `DireccionHabitualNoEncontradaError` no tiene manejador | HU-30 con un nombre no registrado → 500 en vez de 404 | `test_direccion_habitual_no_encontrada_no_tiene_manejador_y_acaba_en_500` · `test_asignar_una_direccion_habitual_inexistente_escapa_sin_manejador_http` |
-| 2 | No hay manejador de `ValueError` | Dirección vacía → 500 (plan-nutricional responde 422 `VALOR_INVALIDO`) | `test_un_value_error_del_dominio_no_tiene_manejador_y_acaba_en_500` · `test_crear_calendario_con_direccion_vacia_escapa_como_value_error` |
-| 3 | Se pueden crear dos calendarios ACTIVOS para el mismo paciente | `GET /calendarios/paciente/{id}` (HU-25) → `MultipleResultsFound` → 500 | `test_crear_calendario_no_verifica_si_el_paciente_ya_tiene_uno_activo` · `test_dos_calendarios_activos_del_mismo_paciente_rompen_la_consulta_por_paciente` |
-| 4 | `crear()` no valida `fecha_fin >= fecha_inicio` | Calendario sin entregas en el dominio; la BD lo rechaza con un CHECK → 500 | `test_crear_con_fin_anterior_al_inicio_no_lanza_error_y_genera_cero_entregas` |
+| 1 | ~~`DireccionHabitualNoEncontradaError` no tiene manejador~~ | **Corregido en P4 (S19):** 404 `DIRECCION_HABITUAL_NO_ENCONTRADA` | — |
+| 2 | ~~No hay manejador de `ValueError`~~ | **Corregido en P4 (S19):** dirección vacía → 400 `SOLICITUD_INVALIDA` | — |
+| 3 | ~~Se pueden crear dos calendarios ACTIVOS para el mismo paciente~~ | **Corregido en P4 (I-C3):** el segundo → 409 `CALENDARIO_SOLAPADO` | `test_crear_calendario_con_un_calendario_activo_del_paciente_lanza_solapado` |
+| 4 | ~~`crear()` no valida `fecha_fin >= fecha_inicio`~~ | **Corregido en P4 (I-C2, T17):** 400 `FECHAS_INVALIDAS` | `test_crear_con_fin_anterior_al_inicio_lanza_fechas_invalidas` |
 | 5 | `registrar_direccion_habitual` no llama a `_verificar_activo()` | Se pueden registrar direcciones en un calendario cancelado | `test_registrar_direccion_habitual_en_un_calendario_cancelado_esta_permitido` |
 | 6 | La `Etiqueta` se escribe en el ORM pero no se reconstruye al leer | `tiene_etiqueta` siempre `False` tras leer de la base | `test_la_etiqueta_se_escribe_en_el_orm_pero_no_se_reconstruye_al_leer` |
 | 7 | `Entrega` no valida sus transiciones | Una entrega cancelada puede marcarse entregada (hoy no expuesto) | `test_una_entrega_cancelada_puede_marcarse_entregada_porque_la_entidad_no_valida` |
@@ -385,16 +385,19 @@ DELETE /calendarios/{id}                               → 204  + GET: cascada c
 | Marcar dos veces el mismo día · cambiar un día sin entrega | 409 `ENTREGA_NO_MODIFICABLE` |
 | Modificar o re-cancelar un calendario cancelado | 409 `CALENDARIO_INACTIVO` |
 | Dirección habitual duplicada | 409 `DIRECCION_HABITUAL_DUPLICADA` |
-| Cambio sin 2 días de anticipación (HU-28) | 422 `ANTICIPACION_INSUFICIENTE` |
-| Fecha fuera del calendario | 422 `FECHA_FUERA_DE_RANGO` |
-| Sin `paciente_id` · fecha o UUID mal formados | 422 de Pydantic |
+| Cambio sin 2 días de anticipación (HU-28) | 400 `ANTICIPACION_INSUFICIENTE` |
+| Fecha fuera del calendario | 400 `FECHA_FUERA_DE_RANGO` |
+| Sin `paciente_id` · fecha o UUID mal formados | 400 `SOLICITUD_INVALIDA` |
+| Duración distinta de 15 o 30 días · fin antes del inicio | 400 `DURACION_INVALIDA` / `FECHAS_INVALIDAS` |
+| Segundo calendario activo del mismo paciente | 409 `CALENDARIO_SOLAPADO` |
+| Sin token · rol o calendario ajeno | 401 `NO_AUTENTICADO` · 403 `ACCESO_DENEGADO` |
 
 Cada camino de error termina releyendo el recurso: es el equivalente integrado de
 `guardar.assert_not_awaited()`, y prueba de verdad que el `rollback` funciona.
 
 ### 10.3 Las fechas y la regla de los 2 días
 
-Los endpoints de modificación usan `date.today()` como fecha de solicitud (el
+Los endpoints de modificación usan `Reloj.hoy_negocio()` (America/La_Paz, S21) como fecha de solicitud (el
 cliente no la envía). Para que ningún test dependa del día en que se ejecuta, los
 calendarios de integración están en **2099** (siempre modificables) o en **2020**
 (nunca). El guardián lo exige (`test_los_calendarios_de_prueba_estan_en_fechas_lejanas_al_presente`).

@@ -24,9 +24,11 @@ from catering.domain.exceptions import (
     CalendarioInactivoError,
     DireccionHabitualDuplicadaError,
     DireccionHabitualNoEncontradaError,
+    DuracionInvalidaError,
     EntregaNoEncontradaError,
     EntregaNoModificableError,
     FechaFueraDeRangoError,
+    FechasInvalidasError,
 )
 from catering.domain.model import (
     CalendarioEntrega,
@@ -110,32 +112,29 @@ def test_crear_sin_plan_nutricional_deja_la_referencia_en_none(construir_calenda
     assert calendario.plan_nutricional_id is None
 
 
-def test_crear_con_inicio_igual_a_fin_genera_una_sola_entrega(construir_calendario):
-    # Act
-    calendario = construir_calendario(fecha_inicio=DIA_5, fecha_fin=DIA_5)
+def test_crear_con_inicio_igual_a_fin_lanza_duracion_invalida(direccion_domicilio):
+    """T17 (S17): antes generaba un calendario de un día; ahora I-C1 exige 15 o 30 días."""
+    # Act / Assert
+    with pytest.raises(DuracionInvalidaError):
+        CalendarioEntrega.crear(
+            paciente_id=uuid4(),
+            fecha_inicio=DIA_5,
+            fecha_fin=DIA_5,
+            direccion_default=direccion_domicilio,
+        )
 
-    # Assert
-    assert calendario.total_dias == 1
-    assert calendario.entregas[0].fecha == DIA_5
 
-
-def test_crear_con_fin_anterior_al_inicio_no_lanza_error_y_genera_cero_entregas(
-    construir_calendario,
-):
-    """Hallazgo: la factoría no valida que `fecha_fin >= fecha_inicio`.
-
-    Devuelve un calendario ACTIVO **sin ninguna entrega**. Quien lo rechaza es la
-    base de datos (`CHECK ck_calendarios_fechas`), y como ese error no tiene
-    manejador HTTP, la API acaba respondiendo 500 en vez de 422. Este test fija
-    el comportamiento actual; si se añade la validación al dominio, fallará y
-    habrá que actualizarlo a propósito.
-    """
-    # Act
-    calendario = construir_calendario(fecha_inicio=date(2026, 1, 15), fecha_fin=date(2026, 1, 1))
-
-    # Assert
-    assert calendario.total_dias == 0
-    assert calendario.estado is EstadoCalendario.ACTIVO
+def test_crear_con_fin_anterior_al_inicio_lanza_fechas_invalidas(direccion_domicilio):
+    """T17 (S17): el hallazgo anterior (calendario ACTIVO sin entregas que la base rechazaba
+    con un 500) queda cerrado: el dominio lo rechaza con FECHAS_INVALIDAS (I-C2)."""
+    # Act / Assert
+    with pytest.raises(FechasInvalidasError):
+        CalendarioEntrega.crear(
+            paciente_id=uuid4(),
+            fecha_inicio=date(2026, 1, 15),
+            fecha_fin=date(2026, 1, 1),
+            direccion_default=direccion_domicilio,
+        )
 
 
 def test_crear_dos_calendarios_genera_identidades_distintas(construir_calendario):

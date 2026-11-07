@@ -4,14 +4,20 @@ from uuid import uuid4
 
 import pytest
 
-from catering.domain.model import EstadoCalendario
-from catering.domain.model.eventos import CalendarioEntregaCancelado, CalendarioEntregaCreado
+from catering.domain.model import EstadoCalendario, EstadoEntrega
+from catering.domain.model.eventos import (
+    CalendarioEntregaCancelado,
+    CalendarioEntregaCreado,
+    CalendarioRechazado,
+    DiaReposicionAgregado,
+)
 from catering.infrastructure.messaging.manejadores import (
     DIRECCION_PROVISIONAL,
     MANEJADORES,
     REACCIONES,
     cancelar_calendario,
     completar_calendario,
+    contrato_anulado,
     incidencia_entrega_registrada,
     plan_nutricional_cancelado,
     plan_nutricional_creado,
@@ -28,16 +34,28 @@ def repo() -> InMemoryCalendarioRepository:
     return InMemoryCalendarioRepository()
 
 
-def _contrato(paciente_id, tipo: str = "CATERING") -> dict:
+def _contrato(paciente_id, tipo: str = "CATERING", contrato_id=None, **cambios) -> dict:
     # Forma de ServicioContratadoIntegrationEvent (.NET, camelCase)
     return {
-        "contratoId": str(uuid4()),
+        "contratoId": str(contrato_id or uuid4()),
         "pacienteId": str(paciente_id),
         "pacienteNombre": "Ana Pérez",
         "nroIdentificacion": "1234567",
         "tipoServicio": tipo,
         "duracionDias": 15,
         "fechaInicio": "2026-01-01",
+    } | cambios
+
+
+def _anulacion(paciente_id, contrato_id, tipo: str = "CATERING") -> dict:
+    # Forma de ContratoAnuladoIntegrationEvent (.NET, camelCase; ESTADO §5.1)
+    return {
+        "contratoId": str(contrato_id),
+        "pacienteId": str(paciente_id),
+        "tipoServicio": tipo,
+        "motivoCodigo": "CALENDARIO_RECHAZADO",
+        "motivo": "La duración del calendario debe ser de 15 o 30 días.",
+        "fechaAnulacion": "2026-01-01T10:00:00-04:00",
     }
 
 
@@ -52,6 +70,7 @@ def test_el_servicio_escucha_los_eventos_acordados_por_el_grupo():
         "servicio.contratado",
         "contrato.cancelado",
         "contrato.completado",
+        "contrato.anulado",
         "plan_nutricional.creado",
         "plan_nutricional.cancelado",
         "plan_nutricional.finalizado",
@@ -74,16 +93,143 @@ async def test_servicio_contratado_de_catering_crea_el_calendario_del_periodo(re
     assert [type(e) for e in calendario.eventos] == [CalendarioEntregaCreado]
 
 
-async def test_servicio_contratado_con_calendario_activo_no_crea_otro(repo):
+async def test_servicio_contratado_con_calendario_activo_publica_rechazo_por_solapamiento(repo):
+    """S22: antes se ignoraba en silencio; ahora la saga recibe calendario.rechazado."""
     # Arrange
     paciente_id = uuid4()
     primero = await _calendario_contratado(repo, paciente_id)
+    contrato_id = uuid4()
 
     # Act
-    await servicio_contratado(repo, _contrato(paciente_id))
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
 
     # Assert
     assert await repo.obtener_por_paciente(paciente_id) is primero
+    assert await repo.obtener_por_contrato(contrato_id) is None
+    [rechazo] = repo.rechazos_de(contrato_id)
+    assert (rechazo.paciente_id, rechazo.motivo_codigo) == (paciente_id, "CALENDARIO_SOLAPADO")
+
+
+async def test_servicio_contratado_guarda_el_contrato_en_el_calendario(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+
+    # Assert
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    assert calendario.contrato_id == contrato_id
+    assert calendario.paciente_id == paciente_id
+
+
+@pytest.mark.parametrize(
+    ("cambios", "codigo"),
+    [
+        ({"duracionDias": 20}, "DURACION_INVALIDA"),
+        ({"duracionDias": 0}, "DURACION_INVALIDA"),
+        ({"duracionDias": "quince"}, "DURACION_INVALIDA"),
+        ({"fechaInicio": "2026-02-30"}, "FECHAS_INVALIDAS"),
+        ({"fechaInicio": "no-es-fecha"}, "FECHAS_INVALIDAS"),
+    ],
+)
+async def test_servicio_contratado_que_no_permite_crear_el_calendario_publica_rechazo(
+    repo, cambios, codigo
+):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id, **cambios))
+
+    # Assert
+    assert await repo.obtener_por_paciente(paciente_id) is None
+    [rechazo] = repo.rechazos_de(contrato_id)
+    assert rechazo == CalendarioRechazado(
+        contrato_id=contrato_id,
+        paciente_id=paciente_id,
+        motivo_codigo=codigo,
+        motivo=rechazo.motivo,
+        ocurrido_en=rechazo.ocurrido_en,
+    )
+    assert rechazo.motivo
+
+
+async def test_servicio_contratado_repetido_para_el_mismo_contrato_no_hace_nada(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+    primero = await repo.obtener_por_contrato(contrato_id)
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+
+    # Assert
+    assert await repo.obtener_por_contrato(contrato_id) is primero
+    assert repo.rechazos_de(contrato_id) == []
+
+
+async def test_servicio_contratado_sin_contrato_id_incumple_el_contrato(repo):
+    # Arrange
+    payload = _contrato(uuid4())
+    del payload["contratoId"]
+
+    # Act / Assert
+    with pytest.raises(KeyError):
+        await servicio_contratado(repo, payload)
+
+
+async def test_contrato_anulado_descarta_el_calendario_del_contrato(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Assert
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    assert calendario.estado is EstadoCalendario.DESCARTADO
+    assert all(e.estado is EstadoEntrega.CANCELADA for e in calendario.entregas)
+    assert await repo.obtener_por_paciente(paciente_id) is None
+
+
+async def test_contrato_anulado_dos_veces_es_idempotente(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Assert
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    assert calendario.estado is EstadoCalendario.DESCARTADO
+
+
+async def test_contrato_anulado_sin_calendario_creado_no_hace_nada(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Assert
+    assert await repo.obtener_por_contrato(contrato_id) is None
+
+
+async def test_contrato_anulado_que_no_es_de_catering_se_ignora(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id, tipo="ASESORAMIENTO"))
+
+    # Assert
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    assert calendario.estado is EstadoCalendario.ACTIVO
 
 
 @pytest.mark.parametrize("reaccion", [servicio_contratado, cancelar_calendario, completar_calendario])
@@ -210,6 +356,8 @@ async def test_incidencia_imputable_a_la_empresa_agrega_un_dia_de_reposicion(rep
     assert calendario.fecha_fin == date(2026, 1, 16)
     assert calendario.total_dias == 16
     assert calendario.entregas[-1].fecha == date(2026, 1, 16)
+    [evento] = [e for e in calendario.eventos if isinstance(e, DiaReposicionAgregado)]
+    assert (evento.fecha_entrega, evento.motivo) == (date(2026, 1, 16), "PAQUETE_DANADO")
 
 
 async def test_incidencia_atribuible_al_paciente_no_repone(repo):

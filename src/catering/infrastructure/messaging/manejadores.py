@@ -1,6 +1,9 @@
 """Reacciones de BC4 a los eventos de otros microservicios (ver docx, sección 5.2).
 
-- servicio.contratado (CATERING): crea el calendario de entregas del período contratado.
+- servicio.contratado (CATERING): crea el calendario del período contratado y responde a la saga de
+  ms-contratos (S22): `calendario.creado` con `contrato_id`, o `calendario.rechazado` si no se puede
+  (DURACION_INVALIDA, FECHAS_INVALIDAS, CALENDARIO_SOLAPADO). Nunca falla en silencio.
+- contrato.anulado (CATERING): descarta el calendario del contrato si llegó a crearse (idempotente).
 - contrato.cancelado (CATERING): cancela el calendario activo.
 - contrato.completado (CATERING): completa el calendario activo.
 - plan_nutricional.creado: vincula el plan al calendario activo del paciente.
@@ -12,12 +15,18 @@ genera sus propios eventos (p. ej. calendario.cancelado) vía outbox, en la mism
 """
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import date, timedelta
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from catering.domain.exceptions import (
+    CalendarioSolapadoError,
+    DuracionInvalidaError,
+    FechasInvalidasError,
+)
 from catering.domain.model import CalendarioEntrega, DireccionEntrega
+from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.infrastructure.messaging.consumidor import Manejador, campo
 from catering.infrastructure.persistence.calendario_repository_impl import (
@@ -55,25 +64,74 @@ async def _calendario_activo(
     return calendario
 
 
+def _contrato_id(payload: dict) -> UUID:
+    return UUID(str(campo(payload, "contratoId", "contrato_id")))
+
+
+def _leer_periodo(payload: dict) -> tuple[date, int]:
+    """Fecha de inicio y duración del contrato, traducidas a las reglas de creación (S22).
+
+    Una fecha ilegible o una duración que no es un entero no impiden responder a la saga: el
+    contrato y el paciente sí se leyeron, así que se rechaza con su código en vez de ir a la DLQ.
+    """
+    try:
+        fecha_inicio = date.fromisoformat(str(campo(payload, "fechaInicio", "fecha_inicio"))[:10])
+    except ValueError as error:
+        raise FechasInvalidasError(None, detalle=str(error)) from error
+    try:
+        duracion = int(campo(payload, "duracionDias", "duracion_dias"))
+    except (TypeError, ValueError) as error:
+        raise DuracionInvalidaError() from error
+    return fecha_inicio, duracion
+
+
 async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) -> None:
     if not _es_catering(payload):
         return
-    existente = await _calendario_activo(repo, payload)
-    if existente is not None:
-        logger.info("El paciente ya tiene el calendario activo %s; no se crea otro", existente.id)
+    # Sin contrato o sin paciente no hay a quién responder: incumple el contrato (KeyError → DLQ).
+    contrato_id = _contrato_id(payload)
+    paciente_id = _paciente_id(payload)
+    if await repo.obtener_por_contrato(contrato_id) is not None:
+        logger.info("El contrato %s ya tiene calendario; servicio.contratado repetido", contrato_id)
         return
-    fecha_inicio = date.fromisoformat(str(campo(payload, "fechaInicio", "fecha_inicio"))[:10])
-    duracion = int(campo(payload, "duracionDias", "duracion_dias"))
-    calendario = CalendarioEntrega.crear(
-        paciente_id=_paciente_id(payload),
-        fecha_inicio=fecha_inicio,
-        fecha_fin=fecha_inicio + timedelta(days=duracion - 1),
-        direccion_default=DIRECCION_PROVISIONAL,
-        # El plan se crea antes de contratar el catering (C2 de ms-contratos): ya lo conocemos.
-        plan_nutricional_id=await repo.plan_nutricional_vigente(_paciente_id(payload)),
-    )
+    try:
+        fecha_inicio, duracion = _leer_periodo(payload)
+        calendario = CalendarioEntrega.crear_para_contrato(
+            contrato_id=contrato_id,
+            paciente_id=paciente_id,
+            fecha_inicio=fecha_inicio,
+            duracion_dias=duracion,
+            direccion_default=DIRECCION_PROVISIONAL,
+            # El plan se crea antes de contratar el catering (C2 de ms-contratos): ya lo conocemos.
+            plan_nutricional_id=await repo.plan_nutricional_vigente(paciente_id),
+            calendario_activo_del_paciente=await repo.obtener_por_paciente(paciente_id),
+        )
+    except (DuracionInvalidaError, FechasInvalidasError, CalendarioSolapadoError) as error:
+        await repo.registrar_rechazo(
+            CalendarioRechazado(
+                contrato_id=contrato_id,
+                paciente_id=paciente_id,
+                motivo_codigo=error.codigo,
+                motivo=str(error),
+            )
+        )
+        logger.info("Calendario rechazado para el contrato %s: %s", contrato_id, error.codigo)
+        return
     await repo.guardar(calendario)
-    logger.info("Calendario %s creado por contrato de catering", calendario.id)
+    logger.info("Calendario %s creado por el contrato %s", calendario.id, contrato_id)
+
+
+async def contrato_anulado(repo: CalendarioEntregaRepository, payload: dict) -> None:
+    """S22: compensación de la saga. El calendario, si llegó a crearse, queda DESCARTADO."""
+    if not _es_catering(payload):
+        return
+    contrato_id = _contrato_id(payload)
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    if calendario is None:
+        logger.info("El contrato anulado %s no tiene calendario; nada que descartar", contrato_id)
+        return
+    calendario.descartar()
+    await repo.guardar(calendario)
 
 
 async def plan_nutricional_creado(repo: CalendarioEntregaRepository, payload: dict) -> None:
@@ -134,7 +192,7 @@ async def incidencia_entrega_registrada(repo: CalendarioEntregaRepository, paylo
     calendario = await _calendario_activo(repo, payload)
     if calendario is None:
         return
-    reposicion = calendario.agregar_dia_reposicion()
+    reposicion = calendario.agregar_dia_reposicion(motivo=motivo)
     await repo.guardar(calendario)
     logger.info("Día de reposición %s agregado al calendario %s (%s)", reposicion.fecha, calendario.id, motivo)
 
@@ -143,6 +201,7 @@ REACCIONES: dict[str, Reaccion] = {
     "servicio.contratado": servicio_contratado,
     "contrato.cancelado": cancelar_calendario,
     "contrato.completado": completar_calendario,
+    "contrato.anulado": contrato_anulado,
     "plan_nutricional.creado": plan_nutricional_creado,
     "plan_nutricional.cancelado": plan_nutricional_cancelado,
     "plan_nutricional.finalizado": plan_nutricional_finalizado,

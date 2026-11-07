@@ -3,10 +3,14 @@ from uuid import UUID
 
 
 class CateringDomainError(Exception):
-    pass
+    """Regla de negocio incumplida. `codigo` viaja en el cuerpo de error `{codigo, mensaje}` (S19)."""
+
+    codigo = "REGLA_DE_NEGOCIO"
 
 
 class AnticipacionInsuficienteError(CateringDomainError):
+    codigo = "ANTICIPACION_INSUFICIENTE"
+
     def __init__(self, fecha_entrega: date, fecha_solicitud: date, dias_requeridos: int = 2):
         super().__init__(
             f"Se requieren al menos {dias_requeridos} días de anticipación. "
@@ -15,11 +19,15 @@ class AnticipacionInsuficienteError(CateringDomainError):
 
 
 class EntregaNoEncontradaError(CateringDomainError):
+    codigo = "ENTREGA_NO_ENCONTRADA"
+
     def __init__(self, fecha: date):
         super().__init__(f"No existe una entrega programada para la fecha {fecha}.")
 
 
 class EntregaNoModificableError(CateringDomainError):
+    codigo = "ENTREGA_NO_MODIFICABLE"
+
     def __init__(self, fecha: date, estado: str):
         super().__init__(
             f"La entrega del {fecha} no puede modificarse porque su estado es '{estado}'."
@@ -27,16 +35,22 @@ class EntregaNoModificableError(CateringDomainError):
 
 
 class CalendarioInactivoError(CateringDomainError):
+    codigo = "CALENDARIO_INACTIVO"
+
     def __init__(self, estado: str):
         super().__init__(f"El calendario no está activo (estado actual: '{estado}').")
 
 
 class DireccionHabitualDuplicadaError(CateringDomainError):
+    codigo = "DIRECCION_HABITUAL_DUPLICADA"
+
     def __init__(self, nombre: str):
         super().__init__(f"Ya existe una dirección habitual con el nombre '{nombre}'.")
 
 
 class FechaFueraDeRangoError(CateringDomainError):
+    codigo = "FECHA_FUERA_DE_RANGO"
+
     def __init__(self, fecha: date, fecha_inicio: date, fecha_fin: date):
         super().__init__(
             f"La fecha {fecha} está fuera del rango del calendario "
@@ -45,11 +59,15 @@ class FechaFueraDeRangoError(CateringDomainError):
 
 
 class CalendarioNoEncontradoError(CateringDomainError):
+    codigo = "CALENDARIO_NO_ENCONTRADO"
+
     def __init__(self, id: UUID):
         super().__init__(f"No se encontró un calendario con id '{id}'.")
 
 
 class DireccionHabitualNoEncontradaError(CateringDomainError):
+    codigo = "DIRECCION_HABITUAL_NO_ENCONTRADA"
+
     def __init__(self, nombre: str):
         super().__init__(f"No existe una dirección habitual con el nombre '{nombre}'.")
 
@@ -57,5 +75,47 @@ class DireccionHabitualNoEncontradaError(CateringDomainError):
 class PacienteNoEncontradoError(CateringDomainError):
     """El BC de Pacientes no reconoce al paciente (respuesta 404 de ms-pacientes)."""
 
+    codigo = "PACIENTE_NO_ENCONTRADO"
+
     def __init__(self, paciente_id: UUID):
         super().__init__(f"No se encontró un paciente con id '{paciente_id}' en ms-pacientes.")
+
+
+# --- Creación del calendario (I-C1, I-C2; S17) y saga de catering (S22) -------------------
+
+
+class DuracionInvalidaError(CateringDomainError):
+    """I-C1 (RN-01b): un calendario de catering cubre 15 o 30 días."""
+
+    codigo = "DURACION_INVALIDA"
+
+    def __init__(self, dias: int | None = None):
+        # `dias` es None cuando el contrato trae una duración que ni siquiera es un número.
+        pedido = f" (se pidieron {dias})" if dias is not None else " (no es un número entero)"
+        super().__init__(f"La duración del calendario debe ser de 15 o 30 días{pedido}.")
+
+
+class FechasInvalidasError(CateringDomainError):
+    """I-C2: la fecha de fin no puede ser anterior a la de inicio."""
+
+    codigo = "FECHAS_INVALIDAS"
+
+    def __init__(self, fecha_inicio: date | None, fecha_fin: date | None = None, detalle: str = ""):
+        if fecha_inicio is None:
+            # El contrato trae una fecha de inicio ilegible (S22: se responde a la saga igual).
+            super().__init__(f"La fecha de inicio no es una fecha válida ({detalle}).")
+            return
+        super().__init__(
+            f"La fecha de fin ({fecha_fin}) no puede ser anterior a la de inicio ({fecha_inicio})."
+        )
+
+
+class CalendarioSolapadoError(CateringDomainError):
+    """I-C3: un paciente tiene a lo sumo un calendario activo; otro se solaparía con él."""
+
+    codigo = "CALENDARIO_SOLAPADO"
+
+    def __init__(self, paciente_id: UUID, calendario_existente_id: UUID):
+        super().__init__(
+            f"El paciente '{paciente_id}' ya tiene el calendario activo '{calendario_existente_id}'."
+        )

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -30,6 +30,9 @@ class EntregaResponse(BaseModel):
     referencia: str | None
     zona: str | None
     tiene_etiqueta: bool
+    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    fecha_creacion: datetime | None = None
+    fecha_modificacion: datetime | None = None
 
 
 class DireccionHabitualResponse(BaseModel):
@@ -39,11 +42,16 @@ class DireccionHabitualResponse(BaseModel):
     referencia: str | None
     zona: str | None
     es_principal: bool
+    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    fecha_creacion: datetime | None = None
+    fecha_modificacion: datetime | None = None
 
 
 class CalendarioResponse(BaseModel):
     id: UUID
     paciente_id: UUID
+    # S22: contrato que originó el calendario (null si lo creó un admin por POST /calendarios).
+    contrato_id: UUID | None = None
     fecha_inicio: date
     fecha_fin: date
     estado: str
@@ -51,6 +59,9 @@ class CalendarioResponse(BaseModel):
     plan_nutricional_id: UUID | None
     entregas: list[EntregaResponse]
     direcciones_habituales: list[DireccionHabitualResponse]
+    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    fecha_creacion: datetime | None = None
+    fecha_modificacion: datetime | None = None
 
 
 # ---- Entregas ----

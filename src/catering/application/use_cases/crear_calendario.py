@@ -19,6 +19,8 @@ class CrearCalendarioUseCase:
             fecha_fin=cmd.fecha_fin,
             direccion_default=direccion,
             plan_nutricional_id=cmd.plan_nutricional_id,
+            # I-C3: con un calendario activo del paciente, otro sería un calendario solapado.
+            calendario_activo_del_paciente=await self._repo.obtener_por_paciente(cmd.paciente_id),
         )
         await self._repo.guardar(calendario)
         return calendario

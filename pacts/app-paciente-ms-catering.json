@@ -19,7 +19,23 @@
         "headers": {
           "Accept": [
             "application/json"
+          ],
+          "Authorization": [
+            "Bearer token-de-ejemplo"
           ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer .+$"
+                }
+              ]
+            }
+          }
         },
         "method": "GET",
         "path": "/calendarios/paciente/55555555-5555-4555-8555-555555555555"
@@ -285,7 +301,23 @@
         "headers": {
           "Accept": [
             "application/json"
+          ],
+          "Authorization": [
+            "Bearer token-de-ejemplo"
           ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer .+$"
+                }
+              ]
+            }
+          }
         },
         "method": "GET",
         "path": "/calendarios/44444444-4444-4444-8444-444444444444"
@@ -550,7 +582,23 @@
         "headers": {
           "Accept": [
             "application/json"
+          ],
+          "Authorization": [
+            "Bearer token-de-ejemplo"
           ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "^Bearer .+$"
+                }
+              ]
+            }
+          }
         },
         "method": "GET",
         "path": "/calendarios/99999999-9999-4999-8999-999999999999"
@@ -558,7 +606,8 @@
       "response": {
         "body": {
           "content": {
-            "detail": "Calendario no encontrado."
+            "codigo": "CALENDARIO_NO_ENCONTRADO",
+            "mensaje": "No se encontró un calendario con id '...'."
           },
           "contentType": "application/json",
           "encoded": false
@@ -570,7 +619,7 @@
         },
         "matchingRules": {
           "body": {
-            "$.detail": {
+            "$.mensaje": {
               "combine": "AND",
               "matchers": [
                 {

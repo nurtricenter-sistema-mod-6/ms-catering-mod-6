@@ -8,8 +8,8 @@ calendario → entregas → direcciones habituales.
 Por eso el test principal es uno solo y largo: partirlo en pedazos rompería
 justamente lo que se quiere demostrar, que es la continuidad del estado.
 
-**Sobre las fechas.** Los endpoints de modificación usan `date.today()` como
-fecha de solicitud (el cliente no la envía). Para que la regla de los 2 días no
+**Sobre las fechas.** Los endpoints de modificación usan el "hoy" del reloj del
+negocio (America/La_Paz, S21) como fecha de solicitud (el cliente no la envía). Para que la regla de los 2 días no
 haga a los tests depender del día en que se ejecutan, los calendarios de este
 archivo están en **2099**: siempre faltan más de 2 días. El camino de
 "anticipación insuficiente" usa el extremo opuesto, un calendario en **2020**.
@@ -161,17 +161,19 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
     assert len(calendario["direcciones_habituales"]) == 1
 
 
-async def test_crear_calendario_de_un_solo_dia_genera_una_unica_entrega(cliente):
+async def test_crear_calendario_de_treinta_dias_genera_una_entrega_por_dia(cliente):
+    """I-C1 (RN-01b): la otra duración admitida además de 15 días."""
     # Arrange
-    cuerpo = cuerpo_calendario(str(uuid4()), fecha_inicio="2099-03-01", fecha_fin="2099-03-01")
+    cuerpo = cuerpo_calendario(str(uuid4()), fecha_inicio="2099-03-01", fecha_fin="2099-03-30")
 
     # Act
     respuesta = await cliente.post("/calendarios", json=cuerpo)
 
     # Assert
     assert respuesta.status_code == 201
-    assert respuesta.json()["total_dias"] == 1
+    assert respuesta.json()["total_dias"] == 30
     assert respuesta.json()["entregas"][0]["fecha"] == "2099-03-01"
+    assert respuesta.json()["entregas"][-1]["fecha"] == "2099-03-30"
 
 
 async def test_crear_calendario_sin_plan_nutricional_lo_guarda_con_plan_nulo(cliente):

@@ -47,7 +47,7 @@ No hay linter ni formateador configurados.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**; la medición oficial es `tests/unit` completo.
 - **Al regenerar `htmlcov-unit/`** borra el `htmlcov-unit/.gitignore` que coverage.py recrea con `*`.
 - **Imagen vigente: `betonavarro/ms-catering:0.2.0`** (outbox, RabbitMQ, Consul y JWT), construida por el compose (`build: .`). Si cambias `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`.
-- **El compose necesita la red externa `nurtricenter_net`**, que crea `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host, la auth, Consul y RabbitMQ quedan **desactivados** por defecto (`AUTH_HABILITADA`, `CONSUL_URL`, `RABBITMQ_URL`).
+- **El compose necesita la red externa `nurtricenter_net`**, que crea `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host, Consul y RabbitMQ quedan **desactivados** por defecto (`CONSUL_URL`, `RABBITMQ_URL`). La autenticación está **activada** por defecto (S2): apagarla exige `AUTH_HABILITADA=false` explícito y solo en desarrollo.
 - **FastAPI 0.13x** ya no expone las rutas de un router incluido en `app.routes`: usa `app.openapi()["paths"]` o `calendarios.router.routes`.
 
 ## Arquitectura
@@ -68,17 +68,26 @@ src/catering/
 
 **Inyección:** `_get_repo` del router anota el **puerto** (`CalendarioEntregaRepository`), no la implementación — hay un test que lo vigila. Depende de `get_db_session`, la hoja donde las pruebas de integración inyectan su sesión. `get_db_session` hace `commit` al salir y `rollback` ante excepción.
 
-**Errores → HTTP:** manejadores en `presentation/api/main.py` con `{"detail", "tipo"}`. 404 `*NoEncontrado*`, 409 `EntregaNoModificable` / `CalendarioInactivo` / `DireccionHabitualDuplicada`, 422 `AnticipacionInsuficiente` / `FechaFueraDeRango`. Si añades una excepción de dominio, añade su manejador: hay un test que lo exige (con `DireccionHabitualNoEncontradaError` como hueco conocido y documentado).
+**Errores → HTTP (S19):** `presentation/api/errores.py` responde siempre `{"codigo", "mensaje"}`. Cada `CateringDomainError` tiene su `codigo` y el status sale de una sola tabla (`STATUS_POR_CODIGO`; un código que no esté ahí es 400). Reglas de negocio y validación → **400** (no hay 422), 401 `NO_AUTENTICADO`, 403 `ACCESO_DENEGADO`, 404 `*_NO_ENCONTRADO`, 409 conflictos (`ENTREGA_NO_MODIFICABLE`, `CALENDARIO_INACTIVO`, `DIRECCION_HABITUAL_DUPLICADA`, `CALENDARIO_SOLAPADO`, `CONFLICTO_DE_DATOS`), 503 `SERVICIO_NO_DISPONIBLE` y 500 `ERROR_INTERNO` residual con mensaje fijo. `_get_repo` usa `Depends(get_db_session, scope="function")`: el commit ocurre **antes** de la respuesta, así un fallo de la base nunca llega al cliente como 201/204.
+
+**Seguridad (S2, S4):** `proteger` deja los claims en `request.state.usuario`. Con rol `paciente`, sin claim `paciente_id` (lo emite el gateway, INC-2) → 403, y un calendario ajeno → 403; admin y nutricionista no tienen restricción de pertenencia.
+
+**Mensajería (M2, M3):** DLX `nurtricenter.events.dlx` y cola `ms-catering.eventos.dlq`. Contrato incumplido o regla de negocio → directo a la DLQ; fallo transitorio → un reintento y, si vuelve a fallar, a la DLQ. Si la cola ya existía sin argumentos, bórrala una vez en desarrollo (PRECONDITION_FAILED).
+
+**Saga (S22) y corte D-1 (S11):** `servicio.contratado` responde `calendario.creado` (con `contrato_id`) o `calendario.rechazado`; `contrato.anulado` deja el calendario `DESCARTADO`. El job `TareaCorteEntregas` publica `entregas_del_dia.confirmadas` en la víspera desde `CORTE_HORA` (La Paz).
+
+**Reloj (S21) y auditoría (S23):** el "hoy" sale del puerto `Reloj` (`application/reloj.py`, America/La_Paz); nunca `date.today()` en la lógica. `fecha_creacion`/`fecha_modificacion` las fija `infrastructure/persistence/auditoria.py` (before_flush) y se devuelven con `-04:00`; un cambio en una fila hija o en su objeto de valor mueve la fecha del calendario.
 
 ## Invariantes de negocio que conviene saber de memoria
 
-- **Anticipación mínima: 2 días** (`fecha_entrega - fecha_solicitud >= 2`). El router usa `date.today()` como fecha de solicitud.
+- **Anticipación mínima: 2 días** (`fecha_entrega - fecha_solicitud >= 2`). La fecha de solicitud es `Reloj.hoy_negocio()` (La Paz), inyectada en el router por `_get_reloj`.
+- **Creación (T17):** 15 o 30 días (I-C1), `fecha_fin >= fecha_inicio` (I-C2) y un solo calendario activo por paciente (I-C3).
 - Orden de las guardas al modificar un día: calendario ACTIVO → fecha en rango → anticipación → entrega existe → entrega PROGRAMADA.
 - Solo una entrega `PROGRAMADA` es modificable.
 - `cancelar_calendario` cancela en cascada solo las `PROGRAMADA` (respeta `SIN_ENTREGA` y `ENTREGADA`).
 - `PAUSADO` no tiene método de dominio: solo llega por rehidratación.
 - Nombres de dirección habitual: comparación **exacta** (distingue mayúsculas).
-- La factoría `crear()` genera una entrega por día; el constructor (rehidratación) no valida. Es deliberado.
+- La factoría `crear()` genera una entrega por día y valida I-C1..I-C3; el constructor (rehidratación) no valida. Es deliberado: `construir_calendario` lo usa para rangos cortos en los tests.
 
 ## Testing
 

@@ -3,25 +3,22 @@
 Las pruebas unitarias ya comprueban que el dominio lanza la excepción correcta.
 Lo que aquí se verifica es lo que ninguna de ellas puede ver:
 
-1. Que los manejadores de `presentation/api/main.py` traducen cada excepción de
-   dominio al **status HTTP y al código `tipo`** que promete el README.
+1. Que el pipeline de `presentation/api/errores.py` traduce cada excepción de
+   dominio al **status HTTP y al cuerpo `{codigo, mensaje}`** (S19): 400 las reglas
+   de negocio y la validación de entrada (nunca 422), 404, 409.
 2. Que tras un error **no queda nada escrito** en la base — es decir, que el
    `rollback` de `get_db_session` funciona de verdad. Es el equivalente
    integrado del `calendario_repo_mock.guardar.assert_not_awaited()` de las
    unitarias.
 
-La última sección documenta **hallazgos**: peticiones que hoy no reciben un 4xx
-sino que dejan escapar la excepción (un 500 en producción). No se modificó
-`src/`; los tests fijan el comportamiento actual con `pytest.raises`, porque
-`ASGITransport` re-lanza en el test la excepción que la app no manejó.
+La última sección cubre los antiguos **hallazgos** (peticiones que terminaban en
+500): desde S19 todos responden un 4xx con su `codigo`.
 """
 
 from uuid import uuid4
 
 import pytest
-from sqlalchemy.exc import MultipleResultsFound
 
-from catering.domain.exceptions import DireccionHabitualNoEncontradaError
 from tests.integration.test_calendarios_api_flujo_correcto import (
     DIRECCION_TRABAJO,
     cuerpo_calendario,
@@ -46,9 +43,10 @@ async def test_obtener_calendario_inexistente_devuelve_404(cliente):
     # Act
     respuesta = await cliente.get(f"/calendarios/{uuid4()}")
 
-    # Assert — este 404 lo lanza el router con HTTPException: no trae `tipo`
+    # Assert
     assert respuesta.status_code == 404
-    assert "no encontrado" in respuesta.json()["detail"].lower()
+    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
+    assert set(respuesta.json()) == {"codigo", "mensaje"}
 
 
 async def test_obtener_calendario_de_un_paciente_sin_calendario_devuelve_404(cliente):
@@ -57,7 +55,8 @@ async def test_obtener_calendario_de_un_paciente_sin_calendario_devuelve_404(cli
 
     # Assert
     assert respuesta.status_code == 404
-    assert "paciente" in respuesta.json()["detail"].lower()
+    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
+    assert "paciente" in respuesta.json()["mensaje"].lower()
 
 
 async def test_listar_entregas_de_un_calendario_inexistente_devuelve_404(cliente):
@@ -66,6 +65,7 @@ async def test_listar_entregas_de_un_calendario_inexistente_devuelve_404(cliente
 
     # Assert
     assert respuesta.status_code == 404
+    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
 
 
 async def test_cambiar_direccion_en_calendario_inexistente_devuelve_404(cliente):
@@ -77,7 +77,7 @@ async def test_cambiar_direccion_en_calendario_inexistente_devuelve_404(cliente)
 
     # Assert
     assert respuesta.status_code == 404
-    assert respuesta.json()["tipo"] == "CALENDARIO_NO_ENCONTRADO"
+    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
 
 
 async def test_cancelar_calendario_inexistente_devuelve_404(cliente):
@@ -86,7 +86,7 @@ async def test_cancelar_calendario_inexistente_devuelve_404(cliente):
 
     # Assert
     assert respuesta.status_code == 404
-    assert respuesta.json()["tipo"] == "CALENDARIO_NO_ENCONTRADO"
+    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ async def test_marcar_dos_veces_sin_entrega_el_mismo_dia_devuelve_409(cliente):
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "ENTREGA_NO_MODIFICABLE"
+    assert respuesta.json()["codigo"] == "ENTREGA_NO_MODIFICABLE"
 
     # El primer marcado sigue ahí: el rollback del segundo no lo deshizo.
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
@@ -125,7 +125,7 @@ async def test_cambiar_direccion_de_un_dia_sin_entrega_devuelve_409_y_no_la_camb
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "ENTREGA_NO_MODIFICABLE"
+    assert respuesta.json()["codigo"] == "ENTREGA_NO_MODIFICABLE"
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2099-01-05")["direccion"] == "Av. Banzer 123"
@@ -144,7 +144,7 @@ async def test_modificar_un_calendario_cancelado_devuelve_409_y_no_lo_altera(cli
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "CALENDARIO_INACTIVO"
+    assert respuesta.json()["codigo"] == "CALENDARIO_INACTIVO"
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2099-01-05")["direccion"] == "Av. Banzer 123"
@@ -161,7 +161,7 @@ async def test_cancelar_dos_veces_un_calendario_devuelve_409(cliente):
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "CALENDARIO_INACTIVO"
+    assert respuesta.json()["codigo"] == "CALENDARIO_INACTIVO"
 
 
 async def test_registrar_una_direccion_habitual_duplicada_devuelve_409_y_no_la_duplica(cliente):
@@ -175,17 +175,17 @@ async def test_registrar_una_direccion_habitual_duplicada_devuelve_409_y_no_la_d
 
     # Assert
     assert respuesta.status_code == 409
-    assert respuesta.json()["tipo"] == "DIRECCION_HABITUAL_DUPLICADA"
+    assert respuesta.json()["codigo"] == "DIRECCION_HABITUAL_DUPLICADA"
 
     direcciones = (await cliente.get(f"/calendarios/{calendario_id}/direcciones")).json()
     assert len(direcciones) == 1
 
 
 # ---------------------------------------------------------------------------
-# 422 — datos que violan una regla de negocio o el contrato de la API
+# 400 — datos que violan una regla de negocio o el contrato de la API (nunca 422)
 # ---------------------------------------------------------------------------
 
-async def test_cambiar_direccion_sin_dos_dias_de_anticipacion_devuelve_422(cliente):
+async def test_cambiar_direccion_sin_dos_dias_de_anticipacion_devuelve_400(cliente):
     """HU-28. El calendario está en 2020: cualquier "hoy" es posterior a la entrega."""
     # Arrange
     calendario_id = await _crear_calendario(cliente, fecha_inicio="2020-01-01", fecha_fin="2020-01-15")
@@ -197,14 +197,14 @@ async def test_cambiar_direccion_sin_dos_dias_de_anticipacion_devuelve_422(clien
     )
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "ANTICIPACION_INSUFICIENTE"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "ANTICIPACION_INSUFICIENTE"
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2020-01-05")["direccion"] == "Av. Banzer 123"
 
 
-async def test_marcar_sin_entrega_sin_dos_dias_de_anticipacion_devuelve_422(cliente):
+async def test_marcar_sin_entrega_sin_dos_dias_de_anticipacion_devuelve_400(cliente):
     # Arrange
     calendario_id = await _crear_calendario(cliente, fecha_inicio="2020-01-01", fecha_fin="2020-01-15")
 
@@ -214,14 +214,14 @@ async def test_marcar_sin_entrega_sin_dos_dias_de_anticipacion_devuelve_422(clie
     )
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "ANTICIPACION_INSUFICIENTE"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "ANTICIPACION_INSUFICIENTE"
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2020-01-05")["estado"] == "PROGRAMADA"
 
 
-async def test_cambiar_direccion_de_una_fecha_fuera_del_calendario_devuelve_422(cliente):
+async def test_cambiar_direccion_de_una_fecha_fuera_del_calendario_devuelve_400(cliente):
     # Arrange
     calendario_id = await _crear_calendario(cliente)
 
@@ -232,12 +232,12 @@ async def test_cambiar_direccion_de_una_fecha_fuera_del_calendario_devuelve_422(
     )
 
     # Assert
-    assert respuesta.status_code == 422
-    assert respuesta.json()["tipo"] == "FECHA_FUERA_DE_RANGO"
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "FECHA_FUERA_DE_RANGO"
 
 
-async def test_crear_calendario_sin_paciente_id_devuelve_422_de_validacion(cliente):
-    """Este 422 no lo produce el dominio, sino la validación de Pydantic."""
+async def test_crear_calendario_sin_paciente_id_devuelve_400_solicitud_invalida(cliente):
+    """Este 400 no lo produce el dominio, sino la validación de Pydantic."""
     # Arrange
     cuerpo = cuerpo_calendario(str(uuid4()))
     del cuerpo["paciente_id"]
@@ -246,12 +246,12 @@ async def test_crear_calendario_sin_paciente_id_devuelve_422_de_validacion(clien
     respuesta = await cliente.post("/calendarios", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 422
-    campos = [error["loc"][-1] for error in respuesta.json()["detail"]]
-    assert "paciente_id" in campos
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
+    assert "paciente_id" in respuesta.json()["mensaje"]
 
 
-async def test_usar_una_fecha_mal_formada_en_la_ruta_devuelve_422_de_validacion(cliente):
+async def test_usar_una_fecha_mal_formada_en_la_ruta_devuelve_400_solicitud_invalida(cliente):
     # Arrange
     calendario_id = await _crear_calendario(cliente)
 
@@ -261,77 +261,94 @@ async def test_usar_una_fecha_mal_formada_en_la_ruta_devuelve_422_de_validacion(
     )
 
     # Assert
-    assert respuesta.status_code == 422
-    campos = [error["loc"][-1] for error in respuesta.json()["detail"]]
-    assert "fecha" in campos
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
+    assert "fecha" in respuesta.json()["mensaje"]
 
 
-async def test_pedir_un_calendario_con_un_id_que_no_es_uuid_devuelve_422(cliente):
+async def test_pedir_un_calendario_con_un_id_que_no_es_uuid_devuelve_400(cliente):
     # Act
     respuesta = await cliente.get("/calendarios/123")
 
     # Assert
-    assert respuesta.status_code == 422
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
 
 
 # ---------------------------------------------------------------------------
-# Hallazgos — errores sin manejador HTTP (hoy terminan en 500)
+# Creación del calendario (I-C1, I-C2, I-C3)
 # ---------------------------------------------------------------------------
 
-async def test_asignar_una_direccion_habitual_inexistente_escapa_sin_manejador_http(cliente):
-    """Hallazgo: `DireccionHabitualNoEncontradaError` no tiene manejador → 500.
-
-    Debería ser un 404 con `tipo` propio. Igual que los demás errores, el
-    rollback sí funciona: la entrega no cambia.
-    """
-    # Arrange
-    calendario_id = await _crear_calendario(cliente)
-
-    # Act / Assert
-    with pytest.raises(DireccionHabitualNoEncontradaError):
-        await cliente.patch(
-            f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion-habitual",
-            json={"nombre_direccion": "gimnasio"},
-        )
-
-    calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
-    assert entrega_del(calendario, "2099-01-05")["direccion"] == "Av. Banzer 123"
-
-
-async def test_crear_calendario_con_direccion_vacia_escapa_como_value_error(cliente):
-    """Hallazgo: `DireccionEntrega` lanza `ValueError` y no hay manejador → 500.
-
-    Pydantic acepta `""` porque el esquema no restringe la longitud; la regla
-    vive en el VO. ms-plan-nutricional traduce ese caso a 422 `VALOR_INVALIDO`.
-    """
+async def test_crear_calendario_de_un_solo_dia_devuelve_400_duracion_invalida(cliente):
+    """I-C1 (RN-01b): solo se admiten 15 o 30 días."""
     # Arrange
     paciente_id = str(uuid4())
-    cuerpo = {**cuerpo_calendario(paciente_id), "direccion_inicial": {"direccion": "   "}}
+    cuerpo = cuerpo_calendario(paciente_id, fecha_inicio="2099-03-01", fecha_fin="2099-03-01")
 
-    # Act / Assert
-    with pytest.raises(ValueError, match="no puede estar vacía"):
-        await cliente.post("/calendarios", json=cuerpo)
+    # Act
+    respuesta = await cliente.post("/calendarios", json=cuerpo)
 
-    respuesta = await cliente.get(f"/calendarios/paciente/{paciente_id}")
-    assert respuesta.status_code == 404
+    # Assert
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "DURACION_INVALIDA"
+    assert (await cliente.get(f"/calendarios/paciente/{paciente_id}")).status_code == 404
 
 
-async def test_dos_calendarios_activos_del_mismo_paciente_rompen_la_consulta_por_paciente(
-    cliente,
-):
-    """Hallazgo: nada impide crear dos calendarios ACTIVOS para un paciente, y
-    entonces `GET /calendarios/paciente/{id}` falla con `MultipleResultsFound`
-    (`scalar_one_or_none()` en `obtener_por_paciente`) → 500.
-    """
+async def test_crear_un_segundo_calendario_activo_del_mismo_paciente_devuelve_409(cliente):
+    """I-C3: antes, dos calendarios activos rompían `GET /calendarios/paciente/{id}`
+    con `MultipleResultsFound` (500)."""
     # Arrange
     paciente_id = str(uuid4())
     primero = await cliente.post("/calendarios", json=cuerpo_calendario(paciente_id))
+    assert primero.status_code == 201
+
+    # Act
     segundo = await cliente.post(
         "/calendarios",
         json=cuerpo_calendario(paciente_id, fecha_inicio="2099-02-01", fecha_fin="2099-02-15"),
     )
-    assert primero.status_code == segundo.status_code == 201
 
-    # Act / Assert
-    with pytest.raises(MultipleResultsFound):
-        await cliente.get(f"/calendarios/paciente/{paciente_id}")
+    # Assert
+    assert segundo.status_code == 409
+    assert segundo.json()["codigo"] == "CALENDARIO_SOLAPADO"
+    consulta = await cliente.get(f"/calendarios/paciente/{paciente_id}")
+    assert consulta.status_code == 200
+    assert consulta.json()["id"] == primero.json()["id"]
+
+
+# ---------------------------------------------------------------------------
+# Antiguos hallazgos: ya no terminan en 500
+# ---------------------------------------------------------------------------
+
+async def test_asignar_una_direccion_habitual_inexistente_devuelve_404_y_no_cambia_la_entrega(
+    cliente,
+):
+    # Arrange
+    calendario_id = await _crear_calendario(cliente)
+
+    # Act
+    respuesta = await cliente.patch(
+        f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion-habitual",
+        json={"nombre_direccion": "gimnasio"},
+    )
+
+    # Assert
+    assert respuesta.status_code == 404
+    assert respuesta.json()["codigo"] == "DIRECCION_HABITUAL_NO_ENCONTRADA"
+    calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
+    assert entrega_del(calendario, "2099-01-05")["direccion"] == "Av. Banzer 123"
+
+
+async def test_crear_calendario_con_direccion_vacia_devuelve_400_y_no_lo_guarda(cliente):
+    """`DireccionEntrega` lanza `ValueError`: el pipeline lo traduce a 400."""
+    # Arrange
+    paciente_id = str(uuid4())
+    cuerpo = {**cuerpo_calendario(paciente_id), "direccion_inicial": {"direccion": "   "}}
+
+    # Act
+    respuesta = await cliente.post("/calendarios", json=cuerpo)
+
+    # Assert
+    assert respuesta.status_code == 400
+    assert respuesta.json()["codigo"] == "SOLICITUD_INVALIDA"
+    assert (await cliente.get(f"/calendarios/paciente/{paciente_id}")).status_code == 404

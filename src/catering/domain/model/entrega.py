@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from catering.domain.model.enums import EstadoEntrega
@@ -15,6 +15,9 @@ class Entrega:
     direccion: DireccionEntrega
     plan_nutricional_id: UUID | None = None
     etiqueta: Etiqueta | None = None
+    # S23: las fija la persistencia; no forman parte de la identidad ni de la igualdad.
+    fecha_creacion: datetime | None = field(default=None, compare=False)
+    fecha_modificacion: datetime | None = field(default=None, compare=False)
 
     @classmethod
     def crear(

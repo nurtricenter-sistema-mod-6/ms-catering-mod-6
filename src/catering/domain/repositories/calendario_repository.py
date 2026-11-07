@@ -3,6 +3,8 @@ from datetime import date
 from uuid import UUID
 
 from catering.domain.model.calendario_entrega import CalendarioEntrega
+from catering.domain.model.corte import EntregasDelDiaConfirmadas
+from catering.domain.model.eventos import CalendarioRechazado
 
 
 class CalendarioEntregaRepository(ABC):
@@ -15,6 +17,21 @@ class CalendarioEntregaRepository(ABC):
 
     @abstractmethod
     async def obtener_por_paciente(self, paciente_id: UUID) -> CalendarioEntrega | None: ...
+
+    # S22: el calendario de un contrato (idempotencia de servicio.contratado y contrato.anulado).
+    @abstractmethod
+    async def obtener_por_contrato(self, contrato_id: UUID) -> CalendarioEntrega | None: ...
+
+    # S22: respuesta negativa de la saga; va al outbox en la transacción del mensaje recibido.
+    @abstractmethod
+    async def registrar_rechazo(self, rechazo: CalendarioRechazado) -> None: ...
+
+    # S11: el corte D-1 se registra una sola vez por fecha (idempotencia por fecha_entrega).
+    @abstractmethod
+    async def corte_registrado(self, fecha_entrega: date) -> bool: ...
+
+    @abstractmethod
+    async def registrar_corte(self, corte: EntregasDelDiaConfirmadas) -> None: ...
 
     @abstractmethod
     async def listar_con_entregas_en_fecha(self, fecha: date) -> list[CalendarioEntrega]: ...

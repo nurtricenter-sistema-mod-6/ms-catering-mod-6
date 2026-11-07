@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -28,12 +29,19 @@ class CalendarioEntregaORM(Base):
     __tablename__ = "calendarios_entrega"
     __table_args__ = (
         CheckConstraint(
-            "estado IN ('ACTIVO', 'PAUSADO', 'COMPLETADO', 'CANCELADO')",
+            "estado IN ('ACTIVO', 'PAUSADO', 'COMPLETADO', 'CANCELADO', 'DESCARTADO')",
             name="ck_calendarios_estado",
         ),
         CheckConstraint("fecha_fin >= fecha_inicio", name="ck_calendarios_fechas"),
         Index("idx_calendarios_paciente_id", "paciente_id"),
         Index("idx_calendarios_estado", "estado"),
+        # S22: un calendario por contrato (los creados por POST /calendarios no tienen contrato).
+        Index(
+            "uq_calendarios_contrato_id",
+            "contrato_id",
+            unique=True,
+            postgresql_where=text("contrato_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -42,6 +50,11 @@ class CalendarioEntregaORM(Base):
     fecha_fin: Mapped[date] = mapped_column(Date, nullable=False)
     estado: Mapped[str] = mapped_column(String(20), nullable=False)
     plan_nutricional_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    contrato_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Legado (antes de S23): se conservan y no se usan; las vigentes son fecha_creacion/_modificacion.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -96,6 +109,9 @@ class EntregaORM(Base):
     etiqueta_nombre_paciente: Mapped[str | None] = mapped_column(String(200), nullable=True)
     etiqueta_codigo_paciente: Mapped[str | None] = mapped_column(String(50), nullable=True)
     etiqueta_numero_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     calendario: Mapped["CalendarioEntregaORM"] = relationship(
         "CalendarioEntregaORM", back_populates="entregas"
@@ -123,6 +139,9 @@ class DireccionHabitualORM(Base):
     latitud: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     longitud: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     es_principal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     calendario: Mapped["CalendarioEntregaORM"] = relationship(
         "CalendarioEntregaORM", back_populates="direcciones_habituales"
@@ -144,6 +163,9 @@ class DiaSinEntregaORM(Base):
     )
     fecha: Mapped[date] = mapped_column(Date, nullable=False)
     motivo: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # S23: las fija `auditoria.py` (before_flush) con el reloj de La Paz.
+    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_modificacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     calendario: Mapped["CalendarioEntregaORM"] = relationship(
         "CalendarioEntregaORM", back_populates="dias_sin_entrega"
@@ -160,6 +182,16 @@ class PlanNutricionalConocidoORM(Base):
     recibido_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class CorteEntregasORM(Base):
+    """Corte D-1 ya confirmado (S11). La clave primaria hace idempotente el corte por fecha."""
+
+    __tablename__ = "cortes_entregas"
+
+    fecha_entrega: Mapped[date] = mapped_column(Date, primary_key=True)
+    total_entregas: Mapped[int] = mapped_column(Integer, nullable=False)
+    confirmado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 # ---------------------------------------------------------------------------

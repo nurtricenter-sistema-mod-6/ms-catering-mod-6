@@ -1,8 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from catering.application.commands import (
@@ -34,9 +33,14 @@ from catering.application.use_cases import (
     RegistrarDireccionHabitualUseCase,
     VerificarPuedeModificarHandler,
 )
+from catering.application.reloj import Reloj
+from catering.domain.exceptions import CalendarioNoEncontradoError
+from catering.domain.model import CalendarioEntrega
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.domain.services import ValidadorCambioCalendarioService
 from catering.infrastructure.persistence import CalendarioEntregaRepositoryImpl, get_db_session
+from catering.infrastructure.reloj import RelojSistema
+from catering.presentation.api.errores import ErrorHttp
 from catering.presentation.api.schemas import (
     AsignarDireccionHabitualRequest,
     CalendarioResponse,
@@ -49,7 +53,16 @@ from catering.presentation.api.schemas import (
     VerificarModificacionResponse,
     calendario_to_response,
 )
-from catering.presentation.api.security import proteger
+from catering.presentation.api.schemas.mappers import (
+    direccion_habitual_to_response,
+    entrega_to_response,
+)
+from catering.presentation.api.security import (
+    paciente_del_token,
+    proteger,
+    usuario_actual,
+    verificar_pertenencia,
+)
 
 router = APIRouter(prefix="/calendarios", tags=["calendarios"])
 
@@ -57,12 +70,47 @@ router = APIRouter(prefix="/calendarios", tags=["calendarios"])
 _solo_admin = [Depends(proteger(lectura=("admin",), escritura=("admin",)))]
 
 
-async def _get_repo(session: AsyncSession = Depends(get_db_session)) -> CalendarioEntregaRepository:
+async def _get_repo(
+    # scope="function": el commit de `get_db_session` ocurre ANTES de enviar la respuesta. Con el
+    # scope por defecto ("request"), si PostgreSQL rechazara el commit el cliente ya habría
+    # recibido un 201/204 de algo que no se guardó.
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> CalendarioEntregaRepository:
     return CalendarioEntregaRepositoryImpl(session)
 
 
 def _get_validador_service() -> ValidadorCambioCalendarioService:
     return ValidadorCambioCalendarioService()
+
+
+def _get_reloj() -> Reloj:
+    """S21: el "hoy" de la regla de 2 días es el de America/La_Paz. Los tests lo sustituyen."""
+    return RelojSistema()
+
+
+async def _cargar_calendario(
+    calendario_id: UUID, repo: CalendarioEntregaRepository, usuario: dict | None
+) -> CalendarioEntrega:
+    """Carga el calendario y aplica la pertenencia (S4) en el orden acordado.
+
+    Token de paciente sin `paciente_id` válido → 403; calendario inexistente → 404;
+    calendario de otro paciente → 403. El personal (admin, nutricionista) no se restringe.
+    """
+    paciente_del_token(usuario)
+    handler = ObtenerCalendarioPorIdHandler(repo)
+    calendario = await handler.ejecutar(ObtenerCalendarioPorIdQuery(calendario_id=calendario_id))
+    if calendario is None:
+        raise CalendarioNoEncontradoError(calendario_id)
+    verificar_pertenencia(usuario, calendario.paciente_id)
+    return calendario
+
+
+async def _exigir_pertenencia(
+    calendario_id: UUID, repo: CalendarioEntregaRepository, usuario: dict | None
+) -> None:
+    """Antes de un comando: si quien llama es un paciente, el calendario debe ser suyo."""
+    if paciente_del_token(usuario) is not None:
+        await _cargar_calendario(calendario_id, repo, usuario)
 
 
 # ── Calendarios ────────────────────────────────────────────────────────────────
@@ -85,7 +133,8 @@ async def crear_calendario(
         plan_nutricional_id=body.plan_nutricional_id,
     )
     calendario = await uc.ejecutar(cmd)
-    return calendario_to_response(calendario)
+    # S23: las fechas de auditoría las fija el flush; se relee para devolverlas ya persistidas.
+    return calendario_to_response(await repo.obtener_por_id(calendario.id) or calendario)
 
 
 @router.get("", response_model=list[CalendarioResponse], dependencies=_solo_admin)
@@ -129,11 +178,17 @@ async def verificar_modificacion(
 async def obtener_calendario_paciente(
     paciente_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    usuario: dict | None = Depends(usuario_actual),
 ):
+    verificar_pertenencia(usuario, paciente_id)
     handler = ObtenerCalendarioPacienteHandler(repo)
     calendario = await handler.ejecutar(ObtenerCalendarioPacienteQuery(paciente_id=paciente_id))
     if calendario is None:
-        raise HTTPException(status_code=404, detail="Calendario no encontrado para el paciente.")
+        raise ErrorHttp(
+            404,
+            "CALENDARIO_NO_ENCONTRADO",
+            f"No se encontró un calendario activo para el paciente '{paciente_id}'.",
+        )
     return calendario_to_response(calendario)
 
 
@@ -141,11 +196,9 @@ async def obtener_calendario_paciente(
 async def obtener_calendario(
     calendario_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    usuario: dict | None = Depends(usuario_actual),
 ):
-    handler = ObtenerCalendarioPorIdHandler(repo)
-    calendario = await handler.ejecutar(ObtenerCalendarioPorIdQuery(calendario_id=calendario_id))
-    if calendario is None:
-        raise HTTPException(status_code=404, detail="Calendario no encontrado.")
+    calendario = await _cargar_calendario(calendario_id, repo, usuario)
     return calendario_to_response(calendario)
 
 
@@ -164,21 +217,11 @@ async def cancelar_calendario(
 async def listar_entregas(
     calendario_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    usuario: dict | None = Depends(usuario_actual),
 ):
-    handler = ObtenerCalendarioPorIdHandler(repo)
-    calendario = await handler.ejecutar(ObtenerCalendarioPorIdQuery(calendario_id=calendario_id))
-    if calendario is None:
-        raise HTTPException(status_code=404, detail="Calendario no encontrado.")
+    calendario = await _cargar_calendario(calendario_id, repo, usuario)
     return [
-        EntregaResponse(
-            id=e.id,
-            fecha=e.fecha,
-            estado=e.estado.value,
-            direccion=e.direccion.direccion,
-            referencia=e.direccion.referencia,
-            zona=e.direccion.zona,
-            tiene_etiqueta=e.tiene_etiqueta,
-        )
+        entrega_to_response(e)
         for e in calendario.entregas
     ]
 
@@ -189,7 +232,10 @@ async def cambiar_direccion_entrega(
     fecha: date,
     body: CambiarDireccionRequest,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    reloj: Reloj = Depends(_get_reloj),
+    usuario: dict | None = Depends(usuario_actual),
 ):
+    await _exigir_pertenencia(calendario_id, repo, usuario)
     uc = CambiarDireccionEntregaUseCase(repo)
     cmd = CambiarDireccionEntregaCommand(
         calendario_id=calendario_id,
@@ -199,7 +245,7 @@ async def cambiar_direccion_entrega(
             referencia=body.nueva_direccion.referencia,
             zona=body.nueva_direccion.zona,
         ),
-        fecha_solicitud=date.today(),
+        fecha_solicitud=reloj.hoy_negocio(),
     )
     await uc.ejecutar(cmd)
 
@@ -210,12 +256,15 @@ async def marcar_sin_entrega(
     fecha: date,
     body: MarcarSinEntregaRequest,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    reloj: Reloj = Depends(_get_reloj),
+    usuario: dict | None = Depends(usuario_actual),
 ):
+    await _exigir_pertenencia(calendario_id, repo, usuario)
     uc = MarcarDiaSinEntregaUseCase(repo)
     cmd = MarcarDiaSinEntregaCommand(
         calendario_id=calendario_id,
         fecha=fecha,
-        fecha_solicitud=date.today(),
+        fecha_solicitud=reloj.hoy_negocio(),
         motivo=body.motivo,
     )
     await uc.ejecutar(cmd)
@@ -227,13 +276,16 @@ async def asignar_direccion_habitual_a_dia(
     fecha: date,
     body: AsignarDireccionHabitualRequest,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    reloj: Reloj = Depends(_get_reloj),
+    usuario: dict | None = Depends(usuario_actual),
 ):
+    await _exigir_pertenencia(calendario_id, repo, usuario)
     uc = AsignarDireccionHabitualADiaUseCase(repo)
     cmd = AsignarDireccionHabitualADiaCommand(
         calendario_id=calendario_id,
         fecha_entrega=fecha,
         nombre_direccion=body.nombre_direccion,
-        fecha_solicitud=date.today(),
+        fecha_solicitud=reloj.hoy_negocio(),
     )
     await uc.ejecutar(cmd)
 
@@ -245,7 +297,9 @@ async def registrar_direccion_habitual(
     calendario_id: UUID,
     body: RegistrarDireccionHabitualRequest,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    usuario: dict | None = Depends(usuario_actual),
 ):
+    await _exigir_pertenencia(calendario_id, repo, usuario)
     uc = RegistrarDireccionHabitualUseCase(repo)
     cmd = RegistrarDireccionHabitualCommand(
         calendario_id=calendario_id,
@@ -264,19 +318,10 @@ async def registrar_direccion_habitual(
 async def listar_direcciones_habituales(
     calendario_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    usuario: dict | None = Depends(usuario_actual),
 ):
-    handler = ObtenerCalendarioPorIdHandler(repo)
-    calendario = await handler.ejecutar(ObtenerCalendarioPorIdQuery(calendario_id=calendario_id))
-    if calendario is None:
-        raise HTTPException(status_code=404, detail="Calendario no encontrado.")
+    calendario = await _cargar_calendario(calendario_id, repo, usuario)
     return [
-        DireccionHabitualResponse(
-            id=d.id,
-            nombre=d.nombre,
-            direccion=d.direccion.direccion,
-            referencia=d.direccion.referencia,
-            zona=d.direccion.zona,
-            es_principal=d.es_principal,
-        )
+        direccion_habitual_to_response(d)
         for d in calendario.direcciones_habituales
     ]

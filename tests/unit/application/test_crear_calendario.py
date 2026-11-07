@@ -1,6 +1,6 @@
 """Pruebas del caso de uso `CrearCalendarioUseCase`.
 
-Es el único comando que no lee del repositorio: construye el agregado con la
+Lee el calendario activo del paciente (I-C3, calendario solapado), construye el agregado con la
 factoría `CalendarioEntrega.crear()` y lo guarda.
 """
 
@@ -11,6 +11,7 @@ import pytest
 
 from catering.application.commands import CrearCalendarioCommand, DireccionData
 from catering.application.use_cases import CrearCalendarioUseCase
+from catering.domain.exceptions import CalendarioSolapadoError, DuracionInvalidaError
 from catering.domain.model import DireccionEntrega, EstadoCalendario, EstadoEntrega
 
 
@@ -70,41 +71,6 @@ async def test_crear_calendario_propaga_el_plan_nutricional_a_las_entregas(calen
     assert all(e.plan_nutricional_id == plan_id for e in calendario.entregas)
 
 
-async def test_crear_calendario_no_consulta_el_repositorio_antes_de_guardar(calendario_repo_mock):
-    # Arrange
-    caso_de_uso = CrearCalendarioUseCase(calendario_repo_mock)
-
-    # Act
-    await caso_de_uso.ejecutar(_cmd())
-
-    # Assert — es un comando de creación pura: nada de lecturas previas
-    calendario_repo_mock.obtener_por_id.assert_not_awaited()
-    calendario_repo_mock.obtener_por_paciente.assert_not_awaited()
-
-
-async def test_crear_calendario_no_verifica_si_el_paciente_ya_tiene_uno_activo(
-    calendario_repo_mock,
-):
-    """Hallazgo: nada impide dos calendarios ACTIVOS para el mismo paciente.
-
-    El caso de uso no consulta `obtener_por_paciente`. Con dos activos, el
-    repositorio real hace `scalar_one_or_none()` y `GET /calendarios/paciente/{id}`
-    falla con `MultipleResultsFound` (lo documenta
-    `tests/integration/test_calendarios_api_flujo_incorrecto.py`).
-    """
-    # Arrange
-    paciente_id = uuid4()
-    caso_de_uso = CrearCalendarioUseCase(calendario_repo_mock)
-
-    # Act
-    primero = await caso_de_uso.ejecutar(_cmd(paciente_id=paciente_id))
-    segundo = await caso_de_uso.ejecutar(_cmd(paciente_id=paciente_id))
-
-    # Assert
-    assert primero.id != segundo.id
-    assert calendario_repo_mock.guardar.await_count == 2
-
-
 async def test_crear_calendario_con_direccion_vacia_lanza_value_error_y_no_persiste(
     calendario_repo_mock,
 ):
@@ -115,4 +81,30 @@ async def test_crear_calendario_con_direccion_vacia_lanza_value_error_y_no_persi
     with pytest.raises(ValueError):
         await caso_de_uso.ejecutar(_cmd(direccion_inicial=DireccionData(direccion="")))
 
+    calendario_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_crear_calendario_con_un_calendario_activo_del_paciente_lanza_solapado(
+    calendario_repo_mock, construir_calendario
+):
+    # Arrange — I-C3: un paciente tiene a lo sumo un calendario activo.
+    activo = construir_calendario()
+    calendario_repo_mock.obtener_por_paciente.return_value = activo
+    caso_de_uso = CrearCalendarioUseCase(calendario_repo_mock)
+
+    # Act / Assert
+    with pytest.raises(CalendarioSolapadoError):
+        await caso_de_uso.ejecutar(_cmd(paciente_id=activo.paciente_id))
+    calendario_repo_mock.obtener_por_paciente.assert_awaited_once_with(activo.paciente_id)
+    calendario_repo_mock.guardar.assert_not_awaited()
+
+
+async def test_crear_calendario_con_duracion_invalida_no_persiste(calendario_repo_mock):
+    # Arrange
+    calendario_repo_mock.obtener_por_paciente.return_value = None
+    caso_de_uso = CrearCalendarioUseCase(calendario_repo_mock)
+
+    # Act / Assert
+    with pytest.raises(DuracionInvalidaError):
+        await caso_de_uso.ejecutar(_cmd(fecha_fin=date(2026, 1, 10)))
     calendario_repo_mock.guardar.assert_not_awaited()

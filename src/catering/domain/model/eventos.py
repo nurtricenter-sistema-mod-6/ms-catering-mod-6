@@ -10,6 +10,21 @@ def _ahora() -> datetime:
 
 
 @dataclass(frozen=True)
+class CalendarioRechazado:
+    """S22: catering no pudo crear el calendario de un contrato (respuesta de la saga).
+
+    No es un evento del agregado (el calendario no llegó a existir): lo registra el repositorio
+    en el outbox, en la misma transacción que el inbox del mensaje que lo provocó.
+    """
+
+    contrato_id: UUID
+    paciente_id: UUID
+    motivo_codigo: str
+    motivo: str
+    ocurrido_en: datetime = field(default_factory=_ahora, kw_only=True)
+
+
+@dataclass(frozen=True)
 class EventoDominio:
     """Hecho ya ocurrido en el calendario. Se publica vía outbox al guardar el agregado."""
 
@@ -34,6 +49,15 @@ class DireccionEntregaCambiada(EventoDominio):
 
 @dataclass(frozen=True)
 class DiaSinEntregaMarcado(EventoDominio):
+    entrega_id: UUID
+    fecha_entrega: date
+    motivo: str | None
+
+
+@dataclass(frozen=True)
+class DiaReposicionAgregado(EventoDominio):
+    """T17 (S17): se repuso una entrega fallida por causa de la empresa al final del período."""
+
     entrega_id: UUID
     fecha_entrega: date
     motivo: str | None

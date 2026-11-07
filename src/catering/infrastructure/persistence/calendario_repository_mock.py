@@ -6,12 +6,16 @@ from datetime import date
 from uuid import UUID
 
 from catering.domain.model.calendario_entrega import CalendarioEntrega
+from catering.domain.model.corte import EntregasDelDiaConfirmadas
+from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories.calendario_repository import CalendarioEntregaRepository
 from catering.domain.model.enums import EstadoCalendario, EstadoEntrega
 
 
 _store: dict[UUID, CalendarioEntrega] = {}
 _planes: dict[UUID, UUID] = {}
+_rechazos: list[CalendarioRechazado] = []
+_cortes: dict[date, EntregasDelDiaConfirmadas] = {}
 
 
 class InMemoryCalendarioRepository(CalendarioEntregaRepository):
@@ -30,6 +34,24 @@ class InMemoryCalendarioRepository(CalendarioEntregaRepository):
             ),
             None,
         )
+
+    async def obtener_por_contrato(self, contrato_id: UUID) -> CalendarioEntrega | None:
+        return next((c for c in _store.values() if c.contrato_id == contrato_id), None)
+
+    async def registrar_rechazo(self, rechazo: CalendarioRechazado) -> None:
+        _rechazos.append(rechazo)
+
+    def rechazos_de(self, contrato_id: UUID) -> list[CalendarioRechazado]:
+        return [r for r in _rechazos if r.contrato_id == contrato_id]
+
+    async def corte_registrado(self, fecha_entrega: date) -> bool:
+        return fecha_entrega in _cortes
+
+    async def registrar_corte(self, corte: EntregasDelDiaConfirmadas) -> None:
+        _cortes[corte.fecha_entrega] = corte
+
+    def corte_de(self, fecha_entrega: date) -> EntregasDelDiaConfirmadas | None:
+        return _cortes.get(fecha_entrega)
 
     async def listar_con_entregas_en_fecha(self, fecha: date) -> list[CalendarioEntrega]:
         return [

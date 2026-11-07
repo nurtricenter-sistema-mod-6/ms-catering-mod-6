@@ -19,8 +19,14 @@ class Settings(BaseSettings):
     rabbitmq_cola: str = "ms-catering.eventos"
     outbox_intervalo_segundos: float = 2.0
 
+    # Corte D-1 (S11): a partir de esta hora de La Paz se confirman las entregas de mañana
+    # (`entregas_del_dia.confirmadas`). El job revisa cada `corte_intervalo_segundos`.
+    corte_hora: str = "18:00"
+    corte_intervalo_segundos: float = 60.0
+
     # Seguridad: el token lo emite el api-gateway; aquí se valida con el mismo secreto e issuer.
-    auth_habilitada: bool = False
+    # S2: activada por defecto. Apagarla exige AUTH_HABILITADA=false explícito (solo desarrollo).
+    auth_habilitada: bool = True
     jwt_secret: str = "nurtricenter-secreto-compartido-2026"
     jwt_algorithm: str = "HS256"
     jwt_issuer: str = "nurtricenter-gateway"
