@@ -200,3 +200,60 @@ def test_descartar_un_calendario_completado_lanza_calendario_inactivo(construir_
     # Act / Assert
     with pytest.raises(CalendarioInactivoError):
         calendario.descartar()
+
+
+# ---------------------------------------------------------------------------
+# Rango de fechas del dominio (decisión A, L28): nunca desborda `timedelta`
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("inicio", "fin"),
+    [
+        (date(9999, 12, 17), date(9999, 12, 31)),
+        (date(2099, 12, 20), date(2100, 1, 3)),
+        (date(1999, 12, 20), date(2000, 1, 3)),
+    ],
+)
+def test_crear_con_fechas_fuera_del_rango_del_dominio_lanza_fechas_invalidas(
+    direccion_domicilio, inicio, fin
+):
+    # Act / Assert
+    with pytest.raises(FechasInvalidasError):
+        CalendarioEntrega.crear(
+            paciente_id=uuid4(), fecha_inicio=inicio, fecha_fin=fin, direccion_default=direccion_domicilio
+        )
+
+
+@pytest.mark.parametrize("inicio", [date(9999, 12, 31), date(9999, 12, 20), date(1999, 12, 31)])
+def test_crear_para_contrato_con_inicio_fuera_del_rango_lanza_fechas_invalidas(
+    direccion_domicilio, inicio
+):
+    # Act / Assert
+    with pytest.raises(FechasInvalidasError):
+        CalendarioEntrega.crear_para_contrato(
+            contrato_id=uuid4(),
+            paciente_id=uuid4(),
+            fecha_inicio=inicio,
+            duracion_dias=15,
+            direccion_default=direccion_domicilio,
+        )
+
+
+def test_crear_en_los_bordes_del_rango_del_dominio_lo_permite(direccion_domicilio):
+    # Act
+    primero = CalendarioEntrega.crear(
+        paciente_id=uuid4(),
+        fecha_inicio=date(2000, 1, 1),
+        fecha_fin=date(2000, 1, 15),
+        direccion_default=direccion_domicilio,
+    )
+    ultimo = CalendarioEntrega.crear(
+        paciente_id=uuid4(),
+        fecha_inicio=date(2099, 12, 17),
+        fecha_fin=date(2099, 12, 31),
+        direccion_default=direccion_domicilio,
+    )
+
+    # Assert
+    assert primero.total_dias == 15
+    assert ultimo.total_dias == 15

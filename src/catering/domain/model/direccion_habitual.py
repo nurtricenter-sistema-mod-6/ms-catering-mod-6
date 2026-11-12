@@ -34,3 +34,7 @@ class DireccionHabitual:
             direccion=direccion,
             es_principal=es_principal,
         )
+
+    def desmarcar_principal(self) -> None:
+        """I-C4: otra dirección habitual pasa a ser la principal del calendario."""
+        self.es_principal = False

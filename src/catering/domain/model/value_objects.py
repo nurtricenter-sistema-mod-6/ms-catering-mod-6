@@ -10,10 +10,22 @@ class DireccionEntrega:
     zona: str | None = None
     latitud: Decimal | None = None
     longitud: Decimal | None = None
+    # D6 (INC-3 opción A): la dirección que nadie definió todavía es un estado explícito,
+    # no un texto inventado que se confunda con una dirección real.
+    pendiente: bool = False
 
     def __post_init__(self) -> None:
         if not self.direccion or not self.direccion.strip():
             raise ValueError("La dirección no puede estar vacía")
+
+    @classmethod
+    def pendiente_de_definir(cls) -> "DireccionEntrega":
+        """Dirección de un calendario creado por contrato: el contrato no trae dirección (S22)."""
+        return cls(
+            direccion="Por definir",
+            referencia="El paciente define la dirección desde su calendario",
+            pendiente=True,
+        )
 
 
 @dataclass(frozen=True)

@@ -156,3 +156,17 @@ def test_el_mapeo_no_expone_los_dias_sin_entrega_ni_las_coordenadas(construir_ca
     # Assert
     assert "dias_sin_entrega" not in campos
     assert {"latitud", "longitud"}.isdisjoint(campos_entrega)
+
+
+def test_mapear_una_entrega_con_la_direccion_pendiente_lo_expone(construir_calendario):
+    # Arrange (INC-3 opción A)
+    calendario = construir_calendario()
+    entrega = calendario.entregas[0]
+    entrega.cambiar_direccion(DireccionEntrega.pendiente_de_definir())
+
+    # Act
+    respuesta = calendario_to_response(calendario)
+
+    # Assert
+    assert respuesta.entregas[0].direccion_pendiente is True
+    assert respuesta.entregas[1].direccion_pendiente is False

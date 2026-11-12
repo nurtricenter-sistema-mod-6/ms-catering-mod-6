@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -27,6 +28,7 @@ from catering.infrastructure.messaging.eventos_integracion import (
 )
 from catering.infrastructure.persistence.orm_models import (
     CalendarioEntregaORM,
+    ContratoAnuladoORM,
     CorteEntregasORM,
     OutboxORM,
     DiaSinEntregaORM,
@@ -43,6 +45,8 @@ def _direccion_from_orm(row: EntregaORM | DireccionHabitualORM) -> DireccionEntr
         zona=row.zona,
         latitud=Decimal(str(row.latitud)) if row.latitud is not None else None,
         longitud=Decimal(str(row.longitud)) if row.longitud is not None else None,
+        # Solo las entregas guardan el estado pendiente (INC-3): una habitual siempre es real.
+        pendiente=bool(getattr(row, "direccion_pendiente", False)),
     )
 
 
@@ -103,6 +107,7 @@ def _entrega_to_orm(entrega: Entrega) -> EntregaORM:
         zona=entrega.direccion.zona,
         latitud=float(entrega.direccion.latitud) if entrega.direccion.latitud is not None else None,
         longitud=float(entrega.direccion.longitud) if entrega.direccion.longitud is not None else None,
+        direccion_pendiente=entrega.direccion.pendiente,
         plan_nutricional_id=entrega.plan_nutricional_id,
         etiqueta_nombre_paciente=entrega.etiqueta.nombre_paciente if entrega.etiqueta else None,
         etiqueta_codigo_paciente=entrega.etiqueta.codigo_paciente if entrega.etiqueta else None,
@@ -238,6 +243,7 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
                     e_orm.zona = entrega.direccion.zona
                     e_orm.latitud = float(entrega.direccion.latitud) if entrega.direccion.latitud is not None else None
                     e_orm.longitud = float(entrega.direccion.longitud) if entrega.direccion.longitud is not None else None
+                    e_orm.direccion_pendiente = entrega.direccion.pendiente
 
             # Sync direcciones habituales
             domain_dir_ids = {d.id for d in calendario.direcciones_habituales}
@@ -245,8 +251,12 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
                 if d_orm.id not in domain_dir_ids:
                     await self._session.delete(d_orm)
             for d in calendario.direcciones_habituales:
-                if not any(d_orm.id == d.id for d_orm in existing.direcciones_habituales):
+                d_orm = next((x for x in existing.direcciones_habituales if x.id == d.id), None)
+                if d_orm is None:
                     existing.direcciones_habituales.append(_dir_habitual_to_orm(d))
+                else:
+                    # I-C4: registrar otra principal desmarca la anterior.
+                    d_orm.es_principal = d.es_principal
 
             # Sync dias sin entrega
             existing_fechas = {d.fecha for d in existing.dias_sin_entrega}
@@ -317,6 +327,17 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
         result = await self._session.execute(stmt)
         rows = result.unique().scalars().all()
         return [_calendario_from_orm(r) for r in rows]
+
+    async def registrar_contrato_anulado(self, contrato_id: UUID, paciente_id: UUID) -> None:
+        # Idempotente: una anulación repetida no hace nada (M6).
+        await self._session.execute(
+            pg_insert(ContratoAnuladoORM)
+            .values(contrato_id=contrato_id, paciente_id=paciente_id)
+            .on_conflict_do_nothing(index_elements=[ContratoAnuladoORM.contrato_id])
+        )
+
+    async def contrato_esta_anulado(self, contrato_id: UUID) -> bool:
+        return await self._session.get(ContratoAnuladoORM, contrato_id) is not None
 
     async def recordar_plan_nutricional(self, paciente_id: UUID, plan_nutricional_id: UUID) -> None:
         await self._session.merge(

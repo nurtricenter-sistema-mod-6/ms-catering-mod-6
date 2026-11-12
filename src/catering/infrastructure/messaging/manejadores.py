@@ -22,10 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from catering.domain.exceptions import (
     CalendarioSolapadoError,
+    CateringDomainError,
+    ContratoAnuladoError,
     DuracionInvalidaError,
     FechasInvalidasError,
 )
-from catering.domain.model import CalendarioEntrega, DireccionEntrega
+from catering.domain.model import CalendarioEntrega, DireccionEntrega, EstadoCalendario
 from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.infrastructure.messaging.consumidor import Manejador, campo
@@ -38,11 +40,9 @@ logger = logging.getLogger(__name__)
 Reaccion = Callable[[CalendarioEntregaRepository, dict], Awaitable[None]]
 
 _CATERING = "CATERING"
-# El contrato no trae dirección: el calendario nace con una provisional que el paciente cambia.
-DIRECCION_PROVISIONAL = DireccionEntrega(
-    direccion="Por definir",
-    referencia="El paciente define la dirección desde su calendario",
-)
+# El contrato no trae dirección: el calendario nace con la dirección pendiente (D6, INC-3 opción A)
+# y el paciente la define desde su calendario.
+DIRECCION_PROVISIONAL = DireccionEntrega.pendiente_de_definir()
 
 
 def _es_catering(payload: dict) -> bool:
@@ -78,11 +78,25 @@ def _leer_periodo(payload: dict) -> tuple[date, int]:
         fecha_inicio = date.fromisoformat(str(campo(payload, "fechaInicio", "fecha_inicio"))[:10])
     except ValueError as error:
         raise FechasInvalidasError(None, detalle=str(error)) from error
-    try:
-        duracion = int(campo(payload, "duracionDias", "duracion_dias"))
-    except (TypeError, ValueError) as error:
-        raise DuracionInvalidaError() from error
+    duracion = campo(payload, "duracionDias", "duracion_dias")
+    # Decisión 4A (L28): solo un entero JSON. `int()` aceptaba "15", 15.7 (→ 15) y True (→ 1).
+    if type(duracion) is not int:
+        raise DuracionInvalidaError()
     return fecha_inicio, duracion
+
+
+async def _rechazar(
+    repo: CalendarioEntregaRepository, contrato_id: UUID, paciente_id: UUID, error: CateringDomainError
+) -> None:
+    await repo.registrar_rechazo(
+        CalendarioRechazado(
+            contrato_id=contrato_id,
+            paciente_id=paciente_id,
+            motivo_codigo=error.codigo,
+            motivo=str(error),
+        )
+    )
+    logger.info("Calendario rechazado para el contrato %s: %s", contrato_id, error.codigo)
 
 
 async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) -> None:
@@ -93,6 +107,9 @@ async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) 
     paciente_id = _paciente_id(payload)
     if await repo.obtener_por_contrato(contrato_id) is not None:
         logger.info("El contrato %s ya tiene calendario; servicio.contratado repetido", contrato_id)
+        return
+    if await repo.contrato_esta_anulado(contrato_id):
+        await _rechazar(repo, contrato_id, paciente_id, ContratoAnuladoError(contrato_id))
         return
     try:
         fecha_inicio, duracion = _leer_periodo(payload)
@@ -107,15 +124,7 @@ async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) 
             calendario_activo_del_paciente=await repo.obtener_por_paciente(paciente_id),
         )
     except (DuracionInvalidaError, FechasInvalidasError, CalendarioSolapadoError) as error:
-        await repo.registrar_rechazo(
-            CalendarioRechazado(
-                contrato_id=contrato_id,
-                paciente_id=paciente_id,
-                motivo_codigo=error.codigo,
-                motivo=str(error),
-            )
-        )
-        logger.info("Calendario rechazado para el contrato %s: %s", contrato_id, error.codigo)
+        await _rechazar(repo, contrato_id, paciente_id, error)
         return
     await repo.guardar(calendario)
     logger.info("Calendario %s creado por el contrato %s", calendario.id, contrato_id)
@@ -128,7 +137,16 @@ async def contrato_anulado(repo: CalendarioEntregaRepository, payload: dict) -> 
     contrato_id = _contrato_id(payload)
     calendario = await repo.obtener_por_contrato(contrato_id)
     if calendario is None:
-        logger.info("El contrato anulado %s no tiene calendario; nada que descartar", contrato_id)
+        # Decisión 2A (L28): la anulación llegó antes; la contratación posterior se rechazará.
+        await repo.registrar_contrato_anulado(contrato_id, _paciente_id(payload))
+        logger.info("Contrato %s anulado antes de crear su calendario; queda registrado", contrato_id)
+        return
+    if calendario.estado in (EstadoCalendario.CANCELADO, EstadoCalendario.COMPLETADO):
+        # Decisión 3A (L28): un calendario ya cerrado no se descarta; el mensaje es válido (M6).
+        logger.info(
+            "Contrato %s anulado con el calendario %s ya %s; no hay nada que descartar",
+            contrato_id, calendario.id, calendario.estado.value,
+        )
         return
     calendario.descartar()
     await repo.guardar(calendario)

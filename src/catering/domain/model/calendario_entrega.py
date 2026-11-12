@@ -29,6 +29,10 @@ from catering.domain.model.value_objects import AnticipacionMinima, DireccionEnt
 
 # I-C1 (RN-01b): un calendario de catering cubre el período contratado, de 15 o 30 días.
 DURACIONES_PERMITIDAS = frozenset({15, 30})
+# I-C2 (decisión A, L28): rango de fechas que admite el dominio. Fuera de él la fecha es inválida
+# y ninguna suma de días desborda `date` (el año 9999 respondía 500).
+FECHA_MINIMA = date(2000, 1, 1)
+FECHA_MAXIMA = date(2099, 12, 31)
 
 
 class CalendarioEntrega:
@@ -78,7 +82,8 @@ class CalendarioEntrega:
         contrato_id: UUID | None = None,
         calendario_activo_del_paciente: "CalendarioEntrega | None" = None,
     ) -> "CalendarioEntrega":
-        # I-C2: el orden de las fechas se valida antes que la duración.
+        # I-C2: el rango y el orden de las fechas se validan antes que la duración.
+        cls._verificar_rango_del_dominio(fecha_inicio, fecha_fin)
         if fecha_fin < fecha_inicio:
             raise FechasInvalidasError(fecha_inicio, fecha_fin)
         # I-C1 (RN-01b): 15 o 30 días, extremos incluidos.
@@ -141,6 +146,8 @@ class CalendarioEntrega:
         """
         if duracion_dias not in DURACIONES_PERMITIDAS:
             raise DuracionInvalidaError(duracion_dias)
+        # I-C2: antes de sumar días, para que el año 9999 no desborde `date`.
+        cls._verificar_rango_del_dominio(fecha_inicio, fecha_inicio)
         return cls.crear(
             paciente_id=paciente_id,
             fecha_inicio=fecha_inicio,
@@ -280,6 +287,10 @@ class CalendarioEntrega:
     ) -> None:
         if any(d.nombre == nombre for d in self._direcciones_habituales):
             raise DireccionHabitualDuplicadaError(nombre)
+        # I-C4 (decisión A, L28): a lo sumo una dirección habitual principal por calendario.
+        if es_principal:
+            for anterior in self._direcciones_habituales:
+                anterior.desmarcar_principal()
         nueva = DireccionHabitual.crear(
             calendario_id=self._id,
             paciente_id=self._paciente_id,
@@ -405,6 +416,14 @@ class CalendarioEntrega:
                 direccion_nueva=nueva_direccion,
             )
         )
+
+    @staticmethod
+    def _verificar_rango_del_dominio(fecha_inicio: date, fecha_fin: date) -> None:
+        for fecha in (fecha_inicio, fecha_fin):
+            if not (FECHA_MINIMA <= fecha <= FECHA_MAXIMA):
+                raise FechasInvalidasError(
+                    None, detalle=f"{FECHA_MINIMA} a {FECHA_MAXIMA}", fuera_de_rango=fecha
+                )
 
     def _verificar_activo(self) -> None:
         if self._estado != EstadoCalendario.ACTIVO:

@@ -128,6 +128,14 @@ async def test_servicio_contratado_guarda_el_contrato_en_el_calendario(repo):
     [
         ({"duracionDias": 20}, "DURACION_INVALIDA"),
         ({"duracionDias": 0}, "DURACION_INVALIDA"),
+        # Decisión A (L28): solo un entero JSON; ni texto, ni decimales, ni booleanos.
+        ({"duracionDias": "15"}, "DURACION_INVALIDA"),
+        ({"duracionDias": 15.7}, "DURACION_INVALIDA"),
+        ({"duracionDias": 15.0}, "DURACION_INVALIDA"),
+        ({"duracionDias": True}, "DURACION_INVALIDA"),
+        # Decisión A (L28): fechas fuera del rango del dominio, sin desbordar timedelta.
+        ({"fechaInicio": "9999-12-31"}, "FECHAS_INVALIDAS"),
+        ({"fechaInicio": "1999-12-31"}, "FECHAS_INVALIDAS"),
         ({"duracionDias": "quince"}, "DURACION_INVALIDA"),
         ({"fechaInicio": "2026-02-30"}, "FECHAS_INVALIDAS"),
         ({"fechaInicio": "no-es-fecha"}, "FECHAS_INVALIDAS"),
@@ -217,6 +225,63 @@ async def test_contrato_anulado_sin_calendario_creado_no_hace_nada(repo):
 
     # Assert
     assert await repo.obtener_por_contrato(contrato_id) is None
+
+
+async def test_contrato_anulado_antes_del_servicio_contratado_rechaza_el_calendario(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+
+    # Assert
+    assert await repo.obtener_por_contrato(contrato_id) is None
+    assert await repo.obtener_por_paciente(paciente_id) is None
+    [rechazo] = repo.rechazos_de(contrato_id)
+    assert rechazo.motivo_codigo == "CONTRATO_ANULADO"
+    assert rechazo.paciente_id == paciente_id
+    assert rechazo.motivo
+
+
+async def test_contrato_anulado_sin_calendario_queda_registrado(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Assert
+    assert await repo.contrato_esta_anulado(contrato_id) is True
+    assert await repo.contrato_esta_anulado(uuid4()) is False
+
+
+@pytest.mark.parametrize("reaccion", ["cancelar_calendario", "completar_calendario"])
+async def test_contrato_anulado_sobre_un_calendario_cerrado_no_hace_nada(repo, reaccion):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
+    calendario = await repo.obtener_por_contrato(contrato_id)
+    getattr(calendario, reaccion)()
+    estado_previo = calendario.estado
+
+    # Act
+    await contrato_anulado(repo, _anulacion(paciente_id, contrato_id))
+
+    # Assert
+    assert (await repo.obtener_por_contrato(contrato_id)).estado is estado_previo
+
+
+async def test_servicio_contratado_crea_las_entregas_con_la_direccion_pendiente(repo):
+    # Arrange
+    paciente_id = uuid4()
+
+    # Act
+    calendario = await _calendario_contratado(repo, paciente_id)
+
+    # Assert
+    assert DIRECCION_PROVISIONAL.pendiente is True
+    assert all(e.direccion.pendiente for e in calendario.entregas)
 
 
 async def test_contrato_anulado_que_no_es_de_catering_se_ignora(repo):
@@ -399,3 +464,27 @@ async def test_plan_cancelado_antes_del_contrato_no_se_vincula(repo):
 
     # Assert
     assert calendario.plan_nutricional_id is None
+
+
+async def test_servicio_contratado_con_fecha_ilegible_conserva_el_motivo_original(repo):
+    # Arrange (regresión del verificador, L30: el texto de este motivo no debía cambiar)
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id, fechaInicio="no-es-fecha"))
+
+    # Assert
+    [rechazo] = repo.rechazos_de(contrato_id)
+    assert rechazo.motivo.startswith("La fecha de inicio no es una fecha válida (")
+
+
+async def test_servicio_contratado_fuera_del_rango_explica_el_rango(repo):
+    # Arrange
+    paciente_id, contrato_id = uuid4(), uuid4()
+
+    # Act
+    await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id, fechaInicio="9999-12-31"))
+
+    # Assert
+    [rechazo] = repo.rechazos_de(contrato_id)
+    assert rechazo.motivo == "La fecha 9999-12-31 está fuera del rango admitido (2000-01-01 a 2099-12-31)."

@@ -74,14 +74,15 @@ src/catering/
 
 **Mensajería (M2, M3):** DLX `nurtricenter.events.dlx` y cola `ms-catering.eventos.dlq`. Contrato incumplido o regla de negocio → directo a la DLQ; fallo transitorio → un reintento y, si vuelve a fallar, a la DLQ. Si la cola ya existía sin argumentos, bórrala una vez en desarrollo (PRECONDITION_FAILED).
 
-**Saga (S22) y corte D-1 (S11):** `servicio.contratado` responde `calendario.creado` (con `contrato_id`) o `calendario.rechazado`; `contrato.anulado` deja el calendario `DESCARTADO`. El job `TareaCorteEntregas` publica `entregas_del_dia.confirmadas` en la víspera desde `CORTE_HORA` (La Paz).
+**Saga (S22) y corte D-1 (S11):** `servicio.contratado` responde `calendario.creado` (con `contrato_id`) o `calendario.rechazado`; `contrato.anulado` deja el calendario `DESCARTADO` (si llega antes que la contratación, queda en `contratos_anulados` y la contratación se rechaza con `CONTRATO_ANULADO`; sobre un calendario ya cerrado no hace nada). El job `TareaCorteEntregas` publica `entregas_del_dia.confirmadas` en la víspera desde `CORTE_HORA` (La Paz) y, antes de esa hora, recupera el corte de hoy si se perdió. La dirección que el paciente nunca definió es `DireccionEntrega.pendiente` (INC-3) y viaja como `direccion_pendiente`. En el consumidor, solo el choque con `eventos_procesados_pkey` es "ya procesado"; otra `IntegrityError` es transitoria.
 
 **Reloj (S21) y auditoría (S23):** el "hoy" sale del puerto `Reloj` (`application/reloj.py`, America/La_Paz); nunca `date.today()` en la lógica. `fecha_creacion`/`fecha_modificacion` las fija `infrastructure/persistence/auditoria.py` (before_flush) y se devuelven con `-04:00`; un cambio en una fila hija o en su objeto de valor mueve la fecha del calendario.
 
 ## Invariantes de negocio que conviene saber de memoria
 
 - **Anticipación mínima: 2 días** (`fecha_entrega - fecha_solicitud >= 2`). La fecha de solicitud es `Reloj.hoy_negocio()` (La Paz), inyectada en el router por `_get_reloj`.
-- **Creación (T17):** 15 o 30 días (I-C1), `fecha_fin >= fecha_inicio` (I-C2) y un solo calendario activo por paciente (I-C3).
+- **Creación (T17):** 15 o 30 días (I-C1), `fecha_fin >= fecha_inicio` y fechas entre 2000-01-01 y 2099-12-31 (I-C2), y un solo calendario activo por paciente (I-C3, también índice único parcial en la base).
+- Una sola dirección habitual principal (I-C4): registrar otra principal desmarca la anterior.
 - Orden de las guardas al modificar un día: calendario ACTIVO → fecha en rango → anticipación → entrega existe → entrega PROGRAMADA.
 - Solo una entrega `PROGRAMADA` es modificable.
 - `cancelar_calendario` cancela en cascada solo las `PROGRAMADA` (respeta `SIN_ENTREGA` y `ENTREGADA`).

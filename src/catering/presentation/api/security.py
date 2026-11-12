@@ -67,8 +67,10 @@ def proteger(lectura: Iterable[str], escritura: Iterable[str]) -> Callable:
             raise _no_autorizado("Falta el header Authorization: Bearer <token>")
         payload = validar_token(credenciales.credentials)
         permitidos = roles_lectura if request.method in _METODOS_LECTURA else roles_escritura
-        if payload.get("rol") not in permitidos:
-            raise _acceso_denegado(f"El rol '{payload.get('rol')}' no puede realizar esta operación")
+        rol = payload.get("rol")
+        # Decisión 8A (L28): un claim `rol` que no es texto (lista, objeto) es un rol inválido → 403.
+        if not isinstance(rol, str) or rol not in permitidos:
+            raise _acceso_denegado(f"El rol '{rol}' no puede realizar esta operación")
         request.state.usuario = payload
         return payload
 

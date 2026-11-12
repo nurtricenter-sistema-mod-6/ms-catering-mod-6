@@ -16,6 +16,7 @@ _store: dict[UUID, CalendarioEntrega] = {}
 _planes: dict[UUID, UUID] = {}
 _rechazos: list[CalendarioRechazado] = []
 _cortes: dict[date, EntregasDelDiaConfirmadas] = {}
+_contratos_anulados: set[UUID] = set()
 
 
 class InMemoryCalendarioRepository(CalendarioEntregaRepository):
@@ -43,6 +44,12 @@ class InMemoryCalendarioRepository(CalendarioEntregaRepository):
 
     def rechazos_de(self, contrato_id: UUID) -> list[CalendarioRechazado]:
         return [r for r in _rechazos if r.contrato_id == contrato_id]
+
+    async def registrar_contrato_anulado(self, contrato_id: UUID, paciente_id: UUID) -> None:
+        _contratos_anulados.add(contrato_id)
+
+    async def contrato_esta_anulado(self, contrato_id: UUID) -> bool:
+        return contrato_id in _contratos_anulados
 
     async def corte_registrado(self, fecha_entrega: date) -> bool:
         return fecha_entrega in _cortes

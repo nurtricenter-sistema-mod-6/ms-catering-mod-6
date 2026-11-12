@@ -195,7 +195,10 @@ Siempre con ≥ 2 días de anticipación: lo garantiza el agregado.
 (`infrastructure/tareas/corte_entregas.py`) revisa cada `CORTE_INTERVALO_SEGUNDOS` (60 s) si ya
 pasó la hora de corte `CORTE_HORA` (por defecto `18:00`) en **America/La_Paz**. Si el corte de
 mañana todavía no existe, lo registra en `cortes_entregas` y deja el mensaje en el outbox en la
-misma transacción. Por la regla de anticipación (HU-28), las entregas del día **D** solo se
+misma transacción. **Recuperación (L28):** antes de la hora de corte, si el corte de **hoy** no se
+registró (el servicio estuvo caído desde la hora de corte de ayer hasta la medianoche), se publica
+tarde, con un aviso en el log. Solo hoy: los días anteriores ya pasaron. En una base nueva, el
+primer arranque antes de la hora de corte registra el corte del día. Por la regla de anticipación (HU-28), las entregas del día **D** solo se
 pueden modificar hasta **D-2**; en **D-1** ya están congeladas, así que la lista es definitiva,
 justo a tiempo para la "orden de producción consolidada la tarde anterior" (HU-32).
 
@@ -222,15 +225,17 @@ justo a tiempo para la "orden de producción consolidada la tarde anterior" (HU-
         "zona": "Centro",
         "latitud": null,
         "longitud": null
-      }
+      },
+      "direccion_pendiente": false
     }
   ]
 }
 ```
 
 `contrato_id` es `null` en los calendarios creados por un admin con `POST /calendarios` (L25).
-Una entrega cuya dirección nunca se definió sale con «Por definir»: está en disputa en INC-3
-(`INCOHERENCIAS.md` de la raíz).
+Una entrega cuya dirección el paciente nunca definió sale con `"direccion_pendiente": true` (y el
+texto «Por definir» en `direccion_entrega`): INC-3, resuelta con la opción A. Producción y
+logística deciden qué hacer con ella.
 
 La propuesta original (con sobre) era:
 
@@ -347,9 +352,10 @@ outbox en la misma transacción que el inbox del mensaje recibido. Nunca se fall
 
 | `motivo_codigo` | Cuándo |
 |---|---|
-| `DURACION_INVALIDA` | `duracionDias` no es 15 ni 30, o no es un entero (I-C1). |
-| `FECHAS_INVALIDAS` | `fechaInicio` no es una fecha válida, o la fecha de fin quedaría antes que la de inicio (I-C2). |
+| `DURACION_INVALIDA` | `duracionDias` no es 15 ni 30, o no es un entero JSON (I-C1): `"15"`, `15.7`, `15.0` y `true` se rechazan. |
+| `FECHAS_INVALIDAS` | `fechaInicio` no es una fecha válida, está fuera del rango 2000-01-01 a 2099-12-31, o la fecha de fin quedaría antes que la de inicio (I-C2). |
 | `CALENDARIO_SOLAPADO` | El paciente ya tiene un calendario activo (I-C3). |
+| `CONTRATO_ANULADO` | El `contrato.anulado` de ese contrato llegó antes que su `servicio.contratado` (tabla `contratos_anulados`, L28). |
 
 Un `servicio.contratado` sin `contratoId` o sin `pacienteId` no permite responder: incumple el
 contrato y va a la DLQ. Uno repetido para un contrato que ya tiene calendario no hace nada.
@@ -564,12 +570,17 @@ su calendario (HU-25) qué días ya recibió.
    réplicas, cada evento lo publica una sola.
 3. **Consumidor idempotente** (cola `ms-catering.eventos`, inbox `eventos_procesados`):
    - `servicio.contratado` (CATERING) → crea el calendario con su `contrato_id` (dirección
-     provisional «Por definir», ver INC-3) y publica `calendario.creado`; si no puede (duración que no
-     es 15 o 30, fechas inválidas o calendario activo del paciente) publica `calendario.rechazado`
-     (§3.7). Uno repetido para el mismo contrato no hace nada.
+     pendiente, `direccion_pendiente: true`, INC-3 opción A) y publica `calendario.creado`; si no
+     puede (duración que no es 15 o 30, fechas inválidas, calendario activo del paciente o contrato
+     ya anulado) publica `calendario.rechazado` (§3.7). Uno repetido para el mismo contrato no hace nada.
    - `contrato.anulado` (CATERING, saga S22) → descarta el calendario del contrato si llegó a
      crearse (estado `DESCARTADO`, sus entregas programadas quedan canceladas, sin evento). Es
-     idempotente: un segundo `contrato.anulado`, o uno sin calendario, no hace nada.
+     idempotente: un segundo `contrato.anulado` no hace nada. Sin calendario, la anulación queda
+     registrada en `contratos_anulados` y el `servicio.contratado` que llegue después se rechaza con
+     `CONTRATO_ANULADO`. Con el calendario ya `CANCELADO` o `COMPLETADO` no hace nada (log), no va a la DLQ.
+   - Una violación de integridad que no es la del inbox (por ejemplo, el índice único de un
+     calendario activo por paciente) es un fallo transitorio: un reintento y después la DLQ (M3).
+     Solo el choque con `eventos_procesados_pkey` cuenta como "ya procesado por otra réplica".
    - `plan_nutricional.creado` → vincula el plan al calendario activo.
    - `contrato.cancelado` (CATERING) → cancela el calendario (publica `calendario.cancelado`).
    - `contrato.completado` (CATERING) → completa el calendario (publica `calendario.completado`).

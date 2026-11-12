@@ -39,6 +39,8 @@ STATUS_POR_CODIGO: dict[str, int] = {
     "CALENDARIO_INACTIVO": 409,
     "DIRECCION_HABITUAL_DUPLICADA": 409,
     "CALENDARIO_SOLAPADO": 409,
+    # Solo viaja en calendario.rechazado (S22); si llegara a un endpoint sería un conflicto.
+    "CONTRATO_ANULADO": 409,
 }
 
 # Código y mensaje de un `HTTPException` que no trae los suyos (ruta inexistente, 405…).

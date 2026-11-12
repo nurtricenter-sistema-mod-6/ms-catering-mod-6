@@ -214,3 +214,13 @@ def test_paciente_sobre_su_propio_recurso_pasa_la_verificacion():
 def test_admin_sobre_cualquier_recurso_pasa_la_verificacion():
     # Act / Assert — no lanza
     verificar_pertenencia({"rol": "admin"}, uuid4())
+
+
+@pytest.mark.parametrize("rol", [["admin"], {"nombre": "admin"}, 1, None])
+@pytest.mark.parametrize("metodo", ["GET", "POST"])
+def test_claim_rol_que_no_es_texto_devuelve_403(rol, metodo):
+    # Act / Assert (decisión A, L28: un token firmado con un rol malformado no es un 500)
+    with pytest.raises(ErrorHttp) as error:
+        dependencia(_request(metodo), _credenciales(rol=rol))
+    assert error.value.status_code == 403
+    assert error.value.codigo == "ACCESO_DENEGADO"

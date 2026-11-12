@@ -143,6 +143,11 @@
                   "    const cal = pm.response.json();",
                   "    pm.expect(cal.id).to.eql(pm.collectionVariables.get('calendario_id'));",
                   "    pm.expect(cal.paciente_id).to.eql(pm.collectionVariables.get('paciente_id'));",
+                  "});",
+                  "",
+                  "pm.test('Las entregas con dirección real no están pendientes (INC-3)', function () {",
+                  "    const cal = pm.response.json();",
+                  "    cal.entregas.forEach(e => pm.expect(e.direccion_pendiente).to.be.false);",
                   "});"
                 ]
               }
@@ -309,6 +314,89 @@
                   "    pm.expect(dirs).to.have.lengthOf(1);",
                   "    pm.expect(dirs[0].nombre).to.eql('trabajo');",
                   "    pm.expect(dirs[0].es_principal).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/calendarios/{{calendario_id}}/direcciones",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "calendarios",
+                "{{calendario_id}}",
+                "direcciones"
+              ]
+            }
+          }
+        },
+        {
+          "name": "6b. Registrar otra dirección principal — I-C4 (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendarios/{{calendario_id}}/direcciones",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "calendarios",
+                "{{calendario_id}}",
+                "direcciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"domicilio\",\n  \"direccion\": {\n    \"direccion\": \"Av. Banzer 123\",\n    \"referencia\": \"Portón verde\",\n    \"zona\": \"Equipetrol\"\n  },\n  \"es_principal\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6c. Listar: una sola principal — I-C4 (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Solo la última principal queda marcada', function () {",
+                  "    const dirs = pm.response.json();",
+                  "    pm.expect(dirs).to.have.lengthOf(2);",
+                  "    const principales = dirs.filter(d => d.es_principal).map(d => d.nombre);",
+                  "    pm.expect(principales).to.eql(['domicilio']);",
                   "});"
                 ]
               }
@@ -1572,6 +1660,53 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"paciente_id\": \"{{paciente_solapado_id}}\",\n  \"fecha_inicio\": \"2099-02-01\",\n  \"fecha_fin\": \"2099-02-15\",\n  \"direccion_inicial\": {\n    \"direccion\": \"Av. Banzer 123\",\n    \"referencia\": \"Portón verde\",\n    \"zona\": \"Equipetrol\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "21. Fechas del año 9999 (400) — I-C2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('El código es FECHAS_INVALIDAS', function () {",
+                  "    pm.expect(pm.response.json().codigo).to.eql('FECHAS_INVALIDAS');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/calendarios",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "calendarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paciente_id\": \"{{$guid}}\",\n  \"fecha_inicio\": \"9999-12-17\",\n  \"fecha_fin\": \"9999-12-31\",\n  \"direccion_inicial\": {\n    \"direccion\": \"Av. Banzer 123\",\n    \"referencia\": \"Portón verde\",\n    \"zona\": \"Equipetrol\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"

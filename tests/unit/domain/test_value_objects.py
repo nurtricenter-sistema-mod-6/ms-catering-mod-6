@@ -26,6 +26,21 @@ from catering.domain.model.value_objects import (
 
 class TestDireccionEntrega:
 
+    def test_pendiente_de_definir_marca_la_direccion_como_pendiente(self):
+        # Act
+        direccion = DireccionEntrega.pendiente_de_definir()
+
+        # Assert (D6, INC-3 opción A: el dato faltante es un estado explícito)
+        assert direccion.pendiente is True
+        assert direccion.direccion
+
+    def test_una_direccion_real_no_esta_pendiente(self):
+        # Act
+        direccion = DireccionEntrega(direccion="Av. Banzer 123")
+
+        # Assert
+        assert direccion.pendiente is False
+
     def test_crear_con_todos_los_campos_los_conserva(self):
         # Arrange / Act
         direccion = DireccionEntrega(

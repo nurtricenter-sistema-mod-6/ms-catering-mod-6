@@ -506,19 +506,36 @@ def test_el_nombre_de_una_direccion_habitual_distingue_mayusculas(
     assert len(calendario.direcciones_habituales) == 2
 
 
-def test_registrar_dos_direcciones_principales_no_lanza_error(
+def test_registrar_una_nueva_direccion_principal_desmarca_la_anterior(
     construir_calendario, direccion_domicilio, direccion_trabajo
 ):
-    """Documenta el comportamiento actual: no hay invariante de "una sola principal"."""
+    """I-C4 (decisión A, L28): el calendario tiene a lo sumo una dirección habitual principal."""
     # Arrange
     calendario = construir_calendario()
+    calendario.registrar_direccion_habitual("domicilio", direccion_domicilio, es_principal=True)
 
     # Act
-    calendario.registrar_direccion_habitual("domicilio", direccion_domicilio, es_principal=True)
     calendario.registrar_direccion_habitual("trabajo", direccion_trabajo, es_principal=True)
 
     # Assert
-    assert all(d.es_principal for d in calendario.direcciones_habituales)
+    principales = [d.nombre for d in calendario.direcciones_habituales if d.es_principal]
+    assert principales == ["trabajo"]
+    assert len(calendario.direcciones_habituales) == 2
+
+
+def test_registrar_una_direccion_no_principal_conserva_la_principal(
+    construir_calendario, direccion_domicilio, direccion_trabajo
+):
+    # Arrange
+    calendario = construir_calendario()
+    calendario.registrar_direccion_habitual("domicilio", direccion_domicilio, es_principal=True)
+
+    # Act
+    calendario.registrar_direccion_habitual("trabajo", direccion_trabajo)
+
+    # Assert
+    principales = [d.nombre for d in calendario.direcciones_habituales if d.es_principal]
+    assert principales == ["domicilio"]
 
 
 def test_registrar_direccion_habitual_en_un_calendario_cancelado_esta_permitido(

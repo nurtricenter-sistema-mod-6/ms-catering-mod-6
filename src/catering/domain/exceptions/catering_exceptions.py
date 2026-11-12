@@ -96,11 +96,21 @@ class DuracionInvalidaError(CateringDomainError):
 
 
 class FechasInvalidasError(CateringDomainError):
-    """I-C2: la fecha de fin no puede ser anterior a la de inicio."""
+    """I-C2: fechas dentro del rango del dominio y la de fin no anterior a la de inicio."""
 
     codigo = "FECHAS_INVALIDAS"
 
-    def __init__(self, fecha_inicio: date | None, fecha_fin: date | None = None, detalle: str = ""):
+    def __init__(
+        self,
+        fecha_inicio: date | None,
+        fecha_fin: date | None = None,
+        detalle: str = "",
+        fuera_de_rango: date | None = None,
+    ):
+        if fuera_de_rango is not None:
+            # Decisión 7A (L28): `detalle` trae el rango admitido.
+            super().__init__(f"La fecha {fuera_de_rango} está fuera del rango admitido ({detalle}).")
+            return
         if fecha_inicio is None:
             # El contrato trae una fecha de inicio ilegible (S22: se responde a la saga igual).
             super().__init__(f"La fecha de inicio no es una fecha válida ({detalle}).")
@@ -119,3 +129,12 @@ class CalendarioSolapadoError(CateringDomainError):
         super().__init__(
             f"El paciente '{paciente_id}' ya tiene el calendario activo '{calendario_existente_id}'."
         )
+
+
+class ContratoAnuladoError(CateringDomainError):
+    """S22 (decisión 2A, L28): el contrato se anuló antes de que llegara su contratación."""
+
+    codigo = "CONTRATO_ANULADO"
+
+    def __init__(self, contrato_id: UUID):
+        super().__init__(f"El contrato '{contrato_id}' ya fue anulado; no se crea su calendario.")

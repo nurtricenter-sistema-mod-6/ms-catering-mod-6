@@ -56,6 +56,8 @@ def calendario_esperado(calendario_id: str, paciente_id: str) -> dict:
                 "referencia": match.string("Portón verde"),
                 "zona": match.string("Equipetrol"),
                 "tiene_etiqueta": match.boolean(False),
+                # INC-3 opción A: la app pide la dirección al paciente si está pendiente.
+                "direccion_pendiente": match.boolean(False),
             },
             min=1,
         ),

@@ -25,6 +25,7 @@ def entrega_to_response(e: Entrega) -> EntregaResponse:
         referencia=e.direccion.referencia,
         zona=e.direccion.zona,
         tiene_etiqueta=e.tiene_etiqueta,
+        direccion_pendiente=e.direccion.pendiente,
         fecha_creacion=_en_la_paz(e.fecha_creacion),
         fecha_modificacion=_en_la_paz(e.fecha_modificacion),
     )

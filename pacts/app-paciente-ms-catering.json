@@ -56,6 +56,7 @@
             "entregas": [
               {
                 "direccion": "Av. Banzer 123",
+                "direccion_pendiente": false,
                 "estado": "PROGRAMADA",
                 "fecha": "2099-01-01",
                 "id": null,
@@ -163,6 +164,14 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.entregas[*].direccion_pendiente": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "boolean"
                 }
               ]
             },
@@ -338,6 +347,7 @@
             "entregas": [
               {
                 "direccion": "Av. Banzer 123",
+                "direccion_pendiente": false,
                 "estado": "PROGRAMADA",
                 "fecha": "2099-01-01",
                 "id": null,
@@ -445,6 +455,14 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.entregas[*].direccion_pendiente": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "boolean"
                 }
               ]
             },

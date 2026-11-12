@@ -42,6 +42,13 @@ class CalendarioEntregaORM(Base):
             unique=True,
             postgresql_where=text("contrato_id IS NOT NULL"),
         ),
+        # I-C3 (decisión 5A, L28): la base también garantiza un solo calendario activo por paciente.
+        Index(
+            "uq_calendarios_paciente_activo",
+            "paciente_id",
+            unique=True,
+            postgresql_where=text("estado = 'ACTIVO'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -105,6 +112,10 @@ class EntregaORM(Base):
     zona: Mapped[str | None] = mapped_column(String(100), nullable=True)
     latitud: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     longitud: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
+    # D6 (INC-3 opción A): la dirección todavía no la definió el paciente.
+    direccion_pendiente: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     plan_nutricional_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     etiqueta_nombre_paciente: Mapped[str | None] = mapped_column(String(200), nullable=True)
     etiqueta_codigo_paciente: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -197,6 +208,22 @@ class CorteEntregasORM(Base):
 # ---------------------------------------------------------------------------
 # Mensajería: Transactional Outbox e inbox de idempotencia
 # ---------------------------------------------------------------------------
+
+class ContratoAnuladoORM(Base):
+    """Contrato anulado por la saga (S22) antes de que llegara su `servicio.contratado`.
+
+    Decisión 2A (L28): si la contratación llega después, se rechaza con CONTRATO_ANULADO en vez
+    de crear un calendario ACTIVO para un contrato que ya no existe. Registro inmutable.
+    """
+
+    __tablename__ = "contratos_anulados"
+
+    contrato_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    paciente_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    registrado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
 
 class OutboxORM(Base):
     """Evento de integración pendiente de publicar. Se inserta en la MISMA transacción que el agregado."""

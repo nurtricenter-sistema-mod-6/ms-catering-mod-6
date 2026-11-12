@@ -134,6 +134,8 @@ def corte_a_mensaje(corte: EntregasDelDiaConfirmadas) -> MensajeIntegracion:
                     "plan_nutricional_id": _id(e.plan_nutricional_id),
                     "numero_dia": e.numero_dia,
                     "direccion_entrega": _direccion(e.direccion_entrega),
+                    # INC-3 opción A: producción y logística deciden qué hacer con una pendiente.
+                    "direccion_pendiente": e.direccion_entrega.pendiente,
                 }
                 for e in corte.entregas
             ],

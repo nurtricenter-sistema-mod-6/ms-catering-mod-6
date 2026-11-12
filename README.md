@@ -175,11 +175,15 @@ classDiagram
 | No se puede modificar un calendario inactivo | `_verificar_activo()` → `CalendarioInactivoError` |
 | La fecha del cambio debe estar dentro del período | `_verificar_rango()` → `FechaFueraDeRangoError` |
 | No puede haber dos direcciones habituales con el mismo nombre | `registrar_direccion_habitual()` → `DireccionHabitualDuplicadaError` |
+| A lo sumo una dirección habitual principal (I-C4) | `registrar_direccion_habitual(..., es_principal=True)` desmarca la anterior |
+| Fechas dentro del rango 2000-01-01 a 2099-12-31 (I-C2) | `crear()` / `crear_para_contrato()` → `FechasInvalidasError` (400), nunca un desborde |
+| Un solo calendario activo por paciente (I-C3) | El dominio lo comprueba y el índice único parcial `uq_calendarios_paciente_activo` lo garantiza en la base |
+| La dirección que el paciente no definió es un estado (D6, INC-3) | `DireccionEntrega.pendiente`; el GET la devuelve como `direccion_pendiente` |
 | Cancelar calendario cancela todas las entregas `PROGRAMADA` | `cancelar_calendario()` itera y cancela en cascada |
 | Agregar un día de reposición se publica (T17) | `agregar_dia_reposicion()` emite `DiaReposicionAgregado` → `dia_reposicion.agregado` |
-| Un contrato anulado descarta su calendario (S22) | `descartar()`: estado `DESCARTADO`, idempotente, sin evento |
+| Un contrato anulado descarta su calendario (S22) | `descartar()`: estado `DESCARTADO`, idempotente, sin evento; si llega antes que la contratación queda en `contratos_anulados` y la contratación se rechaza con `CONTRATO_ANULADO` |
 | "Hoy" del negocio en America/La_Paz (S21) | Puerto `Reloj` (`application/reloj.py`); nunca `date.today()` en la lógica |
-| Corte D-1 de las entregas de mañana (S11) | `ConfirmarEntregasDelDiaUseCase` + job `TareaCorteEntregas` → `entregas_del_dia.confirmadas` |
+| Corte D-1 de las entregas de mañana (S11) | `ConfirmarEntregasDelDiaUseCase` + job `TareaCorteEntregas` → `entregas_del_dia.confirmadas`; antes de la hora de corte recupera el corte de hoy si se perdió |
 | Fechas de auditoría (S23) | `fecha_creacion` / `fecha_modificacion` las fija `infrastructure/persistence/auditoria.py`; un cambio en una entrega (también en su `DireccionEntrega`) mueve la fecha del calendario |
 
 ---

@@ -30,6 +30,8 @@ class EntregaResponse(BaseModel):
     referencia: str | None
     zona: str | None
     tiene_etiqueta: bool
+    # INC-3 opción A (D6): el paciente todavía no definió la dirección de este día.
+    direccion_pendiente: bool = False
     # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
     fecha_creacion: datetime | None = None
     fecha_modificacion: datetime | None = None

@@ -32,6 +32,7 @@ from catering.domain.exceptions import (
     CalendarioNoEncontradoError,
     CalendarioSolapadoError,
     CateringDomainError,
+    ContratoAnuladoError,
     DireccionHabitualDuplicadaError,
     DireccionHabitualNoEncontradaError,
     DuracionInvalidaError,
@@ -70,6 +71,7 @@ CASOS_DE_DOMINIO = [
     (CalendarioInactivoError("CANCELADO"), 409, "CALENDARIO_INACTIVO"),
     (DireccionHabitualDuplicadaError("trabajo"), 409, "DIRECCION_HABITUAL_DUPLICADA"),
     (CalendarioSolapadoError(uuid4(), uuid4()), 409, "CALENDARIO_SOLAPADO"),
+    (ContratoAnuladoError(uuid4()), 409, "CONTRATO_ANULADO"),
 ]
 
 

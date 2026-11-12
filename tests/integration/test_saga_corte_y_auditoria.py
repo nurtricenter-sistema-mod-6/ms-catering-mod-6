@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from catering.application.reloj import Reloj
-from catering.domain.model import DireccionEntrega, EstadoCalendario
+from catering.domain.model import CalendarioEntrega, DireccionEntrega, EstadoCalendario
 from catering.domain.model.corte import EntregasDelDiaConfirmadas
 from catering.infrastructure.messaging.consumidor import ConsumidorEventos
 from catering.infrastructure.messaging.manejadores import MANEJADORES
@@ -158,6 +158,84 @@ async def test_contrato_anulado_persiste_el_calendario_como_descartado(fabrica_s
     assert calendario.estado is EstadoCalendario.DESCARTADO
 
 
+async def test_contrato_anulado_antes_del_servicio_contratado_publica_rechazado(
+    fabrica_sesion, reloj_auditoria
+):
+    # Arrange (decisión 2A, L28): la anulación llega antes que la contratación.
+    contrato_id, paciente_id = uuid4(), uuid4()
+    consumidor = _consumidor(fabrica_sesion)
+    await consumidor.procesar("contrato.anulado", _contrato_anulado(contrato_id, paciente_id), str(uuid4()))
+    await consumidor.procesar("contrato.anulado", _contrato_anulado(contrato_id, paciente_id), str(uuid4()))
+
+    # Act
+    await consumidor.procesar("servicio.contratado", _servicio_contratado(contrato_id, paciente_id), str(uuid4()))
+
+    # Assert
+    async with fabrica_sesion() as session:
+        repo = CalendarioEntregaRepositoryImpl(session)
+        assert await repo.obtener_por_contrato(contrato_id) is None
+        assert await repo.contrato_esta_anulado(contrato_id) is True
+    [mensaje] = await _outbox_de(fabrica_sesion, "calendario.rechazado", "contrato_id", str(contrato_id))
+    assert mensaje.payload["motivo_codigo"] == "CONTRATO_ANULADO"
+    assert mensaje.payload["paciente_id"] == str(paciente_id)
+
+
+async def test_servicio_contratado_persiste_la_direccion_como_pendiente(fabrica_sesion, reloj_auditoria):
+    # Arrange
+    contrato_id = uuid4()
+
+    # Act
+    await _consumidor(fabrica_sesion).procesar(
+        "servicio.contratado", _servicio_contratado(contrato_id, uuid4()), str(uuid4())
+    )
+
+    # Assert (INC-3 opción A)
+    async with fabrica_sesion() as session:
+        calendario = await CalendarioEntregaRepositoryImpl(session).obtener_por_contrato(contrato_id)
+    assert all(e.direccion.pendiente for e in calendario.entregas)
+
+
+async def test_la_base_rechaza_dos_calendarios_activos_del_mismo_paciente(fabrica_sesion, reloj_auditoria):
+    # Arrange (decisión 5A, L28): I-C3 también la garantiza el índice único parcial.
+    paciente_id = uuid4()
+    direccion = DireccionEntrega(direccion="Av. Banzer 123")
+    primero, segundo = (
+        CalendarioEntrega.crear(paciente_id, date(2099, 3, 1), date(2099, 3, 15), direccion)
+        for _ in range(2)
+    )
+    async with fabrica_sesion() as session, session.begin():
+        await CalendarioEntregaRepositoryImpl(session).guardar(primero)
+
+    # Act / Assert
+    with pytest.raises(IntegrityError):
+        async with fabrica_sesion() as session, session.begin():
+            await CalendarioEntregaRepositoryImpl(session).guardar(segundo)
+
+
+async def test_una_nueva_direccion_principal_persiste_desmarcando_la_anterior(
+    fabrica_sesion, reloj_auditoria
+):
+    # Arrange (decisión 9A, L28)
+    calendario = CalendarioEntrega.crear(
+        uuid4(), date(2099, 4, 1), date(2099, 4, 15), DireccionEntrega(direccion="Av. Banzer 123")
+    )
+    calendario.registrar_direccion_habitual("casa", DireccionEntrega(direccion="Calle 1"), es_principal=True)
+    async with fabrica_sesion() as session, session.begin():
+        await CalendarioEntregaRepositoryImpl(session).guardar(calendario)
+
+    # Act
+    async with fabrica_sesion() as session, session.begin():
+        repo = CalendarioEntregaRepositoryImpl(session)
+        cargado = await repo.obtener_por_id(calendario.id)
+        cargado.registrar_direccion_habitual("oficina", DireccionEntrega(direccion="Calle 2"), es_principal=True)
+        await repo.guardar(cargado)
+
+    # Assert
+    async with fabrica_sesion() as session:
+        releido = await CalendarioEntregaRepositoryImpl(session).obtener_por_id(calendario.id)
+    assert [d.nombre for d in releido.direcciones_habituales if d.es_principal] == ["oficina"]
+
+
 # ---------------------------------------------------------------------------
 # Corte D-1 (S11)
 # ---------------------------------------------------------------------------
@@ -187,6 +265,8 @@ async def test_registrar_corte_escribe_el_outbox_y_un_segundo_corte_de_la_fecha_
     assert len(nuestras) == 1
     assert nuestras[0]["numero_dia"] == 3
     assert nuestras[0]["direccion_entrega"]["direccion"] == "Por definir"
+    # INC-3 opción A: la dirección que el paciente nunca definió viaja marcada como pendiente.
+    assert nuestras[0]["direccion_pendiente"] is True
     with pytest.raises(IntegrityError):
         async with fabrica_sesion() as session, session.begin():
             await CalendarioEntregaRepositoryImpl(session).registrar_corte(corte)
@@ -312,14 +392,32 @@ async def test_el_job_del_corte_confirma_una_vez_por_fecha(fabrica_sesion, reloj
     assert str(contrato_id) in {e["contrato_id"] for e in mensaje.payload["entregas"]}
 
 
-async def test_el_job_del_corte_antes_de_la_hora_no_confirma(fabrica_sesion, reloj_auditoria):
+async def test_el_job_del_corte_antes_de_la_hora_no_confirma_manana(fabrica_sesion, reloj_auditoria):
     # Arrange
     tarea = TareaCorteEntregas(fabrica_sesion, RelojFijo(datetime(2099, 1, 4, 17, 59, tzinfo=LA_PAZ)), time(18, 0))
 
     # Act
-    confirmado = await tarea.ejecutar_una_vez()
+    await tarea.ejecutar_una_vez()
 
     # Assert
-    assert confirmado is False
     async with fabrica_sesion() as session:
         assert await CalendarioEntregaRepositoryImpl(session).corte_registrado(date(2099, 1, 5)) is False
+
+
+async def test_el_job_del_corte_recupera_el_corte_de_hoy_perdido(fabrica_sesion, reloj_auditoria):
+    # Arrange — el servicio estuvo caído desde la hora de corte del 2099-01-03 hasta la medianoche.
+    contrato_id = uuid4()
+    await _consumidor(fabrica_sesion).procesar(
+        "servicio.contratado", _servicio_contratado(contrato_id, uuid4()), str(uuid4())
+    )
+    tarea = TareaCorteEntregas(fabrica_sesion, RelojFijo(datetime(2099, 1, 4, 0, 5, tzinfo=LA_PAZ)), time(18, 0))
+
+    # Act
+    primero = await tarea.ejecutar_una_vez()
+    segundo = await tarea.ejecutar_una_vez()
+
+    # Assert
+    assert (primero, segundo) == (True, False)
+    [mensaje] = await _outbox_de(fabrica_sesion, "entregas_del_dia.confirmadas", "fecha_entrega", "2099-01-04")
+    nuestras = [e for e in mensaje.payload["entregas"] if e["contrato_id"] == str(contrato_id)]
+    assert [e["numero_dia"] for e in nuestras] == [4]

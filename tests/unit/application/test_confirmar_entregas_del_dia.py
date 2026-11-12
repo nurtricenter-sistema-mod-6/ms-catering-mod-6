@@ -24,8 +24,11 @@ def _uc(repo, ahora: datetime) -> ConfirmarEntregasDelDiaUseCase:
     return ConfirmarEntregasDelDiaUseCase(repo, RelojFijo(ahora), HORA_CORTE)
 
 
-async def test_antes_de_la_hora_de_corte_no_confirma_nada(calendario_repo_mock):
+async def test_antes_de_la_hora_de_corte_con_el_corte_de_hoy_registrado_no_confirma_nada(
+    calendario_repo_mock,
+):
     # Arrange
+    calendario_repo_mock.corte_registrado.return_value = True
     uc = _uc(calendario_repo_mock, datetime(2026, 1, 5, 17, 59, tzinfo=LA_PAZ))
 
     # Act
@@ -163,4 +166,42 @@ async def test_el_corte_lee_el_reloj_una_sola_vez_aunque_cruce_la_medianoche(cal
     await uc.ejecutar()
 
     # Assert — 23:59 del día 5: se confirma el 6, nunca el 7.
+    calendario_repo_mock.corte_registrado.assert_awaited_once_with(MANANA)
+
+
+async def test_antes_de_la_hora_de_corte_sin_el_corte_de_hoy_lo_recupera(
+    calendario_repo_mock, construir_calendario
+):
+    # Arrange (decisión 6A, L28: el servicio estuvo caído desde la hora de corte hasta medianoche)
+    calendario = construir_calendario()
+    calendario_repo_mock.corte_registrado.return_value = False
+    calendario_repo_mock.listar_con_entregas_en_fecha.return_value = [calendario]
+    hoy = date(2026, 1, 5)
+    ahora = datetime(2026, 1, 5, 0, 5, tzinfo=LA_PAZ)
+    uc = _uc(calendario_repo_mock, ahora)
+
+    # Act
+    confirmado = await uc.ejecutar()
+
+    # Assert
+    assert confirmado is True
+    calendario_repo_mock.corte_registrado.assert_awaited_once_with(hoy)
+    calendario_repo_mock.listar_con_entregas_en_fecha.assert_awaited_once_with(hoy)
+    [corte] = calendario_repo_mock.registrar_corte.await_args.args
+    assert corte.fecha_entrega == hoy
+    assert [e.numero_dia for e in corte.entregas] == [5]
+
+
+async def test_despues_de_la_hora_de_corte_no_recupera_el_corte_de_hoy(
+    calendario_repo_mock, construir_calendario
+):
+    # Arrange: después del corte solo cuenta mañana
+    calendario_repo_mock.corte_registrado.return_value = False
+    calendario_repo_mock.listar_con_entregas_en_fecha.return_value = []
+    uc = _uc(calendario_repo_mock, datetime(2026, 1, 5, 18, 30, tzinfo=LA_PAZ))
+
+    # Act
+    await uc.ejecutar()
+
+    # Assert
     calendario_repo_mock.corte_registrado.assert_awaited_once_with(MANANA)

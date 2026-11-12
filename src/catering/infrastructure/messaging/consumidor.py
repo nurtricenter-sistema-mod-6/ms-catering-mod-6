@@ -188,11 +188,28 @@ class ConsumidorEventos:
                 except (KeyError, TypeError, ValueError) as error:
                     raise MensajeInvalidoError(f"Contrato incumplido: {error!r}") from error
                 session.add(EventoProcesadoORM(message_id=id_mensaje, routing_key=routing_key))
-        except IntegrityError:
+        except IntegrityError as error:
+            # Decisión 5A (L28): solo el choque con el inbox es "ya procesado". Cualquier otra
+            # restricción (p. ej. un calendario activo por paciente) se propaga: fallo
+            # transitorio, un reintento —que ya ve el estado ganador— y después la DLQ (M3).
+            if not _es_choque_del_inbox(error):
+                raise
             logger.info("Evento %s procesado en paralelo por otra réplica", id_mensaje)
             return False
         logger.info("Procesado %s (%s)", routing_key, id_mensaje)
         return True
+
+
+_RESTRICCION_INBOX = f"{EventoProcesadoORM.__tablename__}_pkey"
+
+
+def _es_choque_del_inbox(error: IntegrityError) -> bool:
+    """La violación es de la clave primaria del inbox (otra réplica registró el mismo mensaje)."""
+    causa = getattr(error.orig, "__cause__", None)
+    restriccion = getattr(causa, "constraint_name", None)
+    if restriccion is not None:
+        return restriccion == _RESTRICCION_INBOX
+    return _RESTRICCION_INBOX in str(error.orig)
 
 
 def campo(payload: dict, *nombres: str):
