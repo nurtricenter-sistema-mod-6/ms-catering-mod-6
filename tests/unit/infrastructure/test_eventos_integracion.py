@@ -41,6 +41,7 @@ def test_calendario_creado_se_publica_en_calendario_creado_con_el_contrato(const
         "fecha_fin": "2026-01-15",
         "total_dias": 15,
         "direccion_entrega": DIRECCION_DOMICILIO,
+        "direccion_pendiente": False,
     }
 
 
@@ -143,6 +144,23 @@ def test_calendario_creado_por_contrato_publica_el_contrato_id():
     # Assert
     assert mensaje.payload["contrato_id"] == str(contrato_id)
     assert mensaje.payload["fecha_fin"] == "2026-01-30"
+
+
+def test_calendario_creado_con_direccion_por_definir_marca_direccion_pendiente():
+    # Arrange
+    calendario = CalendarioEntrega.crear_para_contrato(
+        contrato_id=uuid4(),
+        paciente_id=uuid4(),
+        fecha_inicio=date(2026, 1, 1),
+        duracion_dias=15,
+        direccion_default=DireccionEntrega.pendiente_de_definir(),
+    )
+
+    # Act
+    mensaje = _unico_mensaje(calendario)
+
+    # Assert
+    assert mensaje.payload["direccion_pendiente"] is True
 
 
 def test_dia_de_reposicion_se_publica_en_dia_reposicion_agregado(construir_calendario):

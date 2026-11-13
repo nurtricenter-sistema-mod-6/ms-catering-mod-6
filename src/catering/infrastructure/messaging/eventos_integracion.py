@@ -56,6 +56,8 @@ def a_mensaje(evento: EventoDominio, calendario: CalendarioEntrega) -> MensajeIn
                 "fecha_fin": calendario.fecha_fin.isoformat(),
                 "total_dias": calendario.total_dias,
                 "direccion_entrega": _direccion(direccion),
+                # Campo aditivo: producción no debe tomar "Por definir" como dirección real.
+                "direccion_pendiente": direccion.pendiente,
             }
         case DireccionEntregaCambiada():
             tipo, routing_key = "DireccionEntregaCambiada", "direccion_entrega.cambiada"

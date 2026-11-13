@@ -100,10 +100,15 @@ consumir `ContratoServicioRegistrado` de tipo `CATERING`).
       "zona": "Equipetrol",
       "latitud": null,
       "longitud": null
-    }
+    },
+    "direccion_pendiente": false
   }
 }
 ```
+
+`direccion_pendiente` (campo aditivo, plan L34) es `true` cuando el calendario nació de
+`servicio.contratado` sin dirección (`DireccionEntrega.pendiente`, INC-3): `direccion_entrega` trae
+entonces «Por definir», y producción no lo guarda como dirección real.
 
 No se envían las 15 entregas: todas nacen `PROGRAMADA` en `direccion_entrega`, una
 por día entre `fecha_inicio` y `fecha_fin`. Los cambios posteriores llegan como
