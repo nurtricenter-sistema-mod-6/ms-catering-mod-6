@@ -204,6 +204,23 @@ sin tocar el dominio.
 
 ---
 
+## Roles por endpoint (REGLAS-MINIMAS S3, S4, S20)
+
+El rol viaja en el claim `rol` del JWT que emite el API Gateway, y el servicio vuelve a validar el token.
+El gateway aplica la misma matriz (`ms-api-gateway/MsApiGateway/matriz-roles.json`) antes de reenviar.
+"Propio" significa que, con rol `paciente`, el calendario debe ser del `paciente_id` del token (si no, 403).
+
+| Método y ruta | Roles |
+|---|---|
+| `POST /calendarios`, `GET /calendarios`, `GET /calendarios/entregas/fecha/{fecha}`, `DELETE /calendarios/{id}` | admin |
+| `GET /calendarios/verificar-modificacion` | admin, nutricionista, paciente |
+| `GET /calendarios/paciente/{paciente_id}`, `GET /calendarios/{id}`, `.../entregas`, `.../direcciones` | admin, nutricionista, paciente (propio) |
+| `PATCH /calendarios/{id}/entregas/{fecha}/direccion`, `.../sin-entrega`, `.../direccion-habitual` | admin, paciente (propio) |
+| `POST /calendarios/{id}/direcciones` | admin, paciente (propio) |
+| `GET /health` | público (lo consulta Consul) |
+
+---
+
 ## Excepciones de Dominio
 
 Todo error responde `{"codigo", "mensaje"}` (S19, `presentation/api/errores.py`). Ninguna entrada del cliente produce un 500.
