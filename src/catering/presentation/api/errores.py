@@ -1,10 +1,14 @@
-"""Pipeline de errores HTTP (S19): todo error responde `{"codigo": "...", "mensaje": "..."}`.
+"""Pipeline de errores HTTP (S19, S27): todo error responde `{"codigo": "...", "mensaje": "..."}`.
 
-- Regla de negocio o entrada inválida → 400 (nunca 422).
-- Recurso inexistente → 404 · conflicto de estado o de datos → 409.
+- Regla de negocio, entrada inválida o recurso inexistente → 400 (nunca 422; D2: el 404
+  queda solo para un path que no existe).
+- Conflicto de estado o de datos → 409.
 - Sin token → 401 · rol insuficiente o recurso ajeno → 403.
+- Cuerpo demasiado grande → 413 · tipo de contenido no soportado → 415.
 - Base de datos inalcanzable → 503 `SERVICIO_NO_DISPONIBLE`.
 - Cualquier otra excepción es un bug: 500 `ERROR_INTERNO` con mensaje fijo, sin detalles.
+
+Los códigos y mensajes genéricos salen del catálogo común (`errores_genericos.py`, D2.1).
 """
 import logging
 
@@ -18,12 +22,14 @@ from sqlalchemy.exc import TimeoutError as TimeoutDelPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from catering.domain.exceptions import CateringDomainError
+from catering.presentation.api import errores_genericos as genericos
+from catering.presentation.api.errores_genericos import ErrorGenerico
 
 logger = logging.getLogger(__name__)
 
-MENSAJE_ERROR_INTERNO = "Ocurrió un error interno. Intente nuevamente más tarde."
-MENSAJE_SERVICIO_NO_DISPONIBLE = "El servicio no está disponible en este momento. Intente más tarde."
-MENSAJE_CONFLICTO_DE_DATOS = "La operación entra en conflicto con los datos existentes."
+MENSAJE_ERROR_INTERNO = genericos.ERROR_INTERNO.mensaje
+MENSAJE_SERVICIO_NO_DISPONIBLE = genericos.SERVICIO_NO_DISPONIBLE.mensaje
+MENSAJE_CONFLICTO_DE_DATOS = genericos.CONFLICTO_DE_DATOS.mensaje
 
 # Única tabla de errores de dominio: `codigo` → status HTTP. Lo que no figura aquí es 400.
 STATUS_POR_CODIGO: dict[str, int] = {
@@ -31,10 +37,11 @@ STATUS_POR_CODIGO: dict[str, int] = {
     "FECHA_FUERA_DE_RANGO": 400,
     "DURACION_INVALIDA": 400,
     "FECHAS_INVALIDAS": 400,
-    "CALENDARIO_NO_ENCONTRADO": 404,
-    "ENTREGA_NO_ENCONTRADA": 404,
-    "PACIENTE_NO_ENCONTRADO": 404,
-    "DIRECCION_HABITUAL_NO_ENCONTRADA": 404,
+    # D2: un id bien formado que no existe es 400 con el código de su entidad.
+    "CALENDARIO_NO_ENCONTRADO": 400,
+    "ENTREGA_NO_ENCONTRADA": 400,
+    "PACIENTE_NO_ENCONTRADO": 400,
+    "DIRECCION_HABITUAL_NO_ENCONTRADA": 400,
     "ENTREGA_NO_MODIFICABLE": 409,
     "CALENDARIO_INACTIVO": 409,
     "DIRECCION_HABITUAL_DUPLICADA": 409,
@@ -43,16 +50,8 @@ STATUS_POR_CODIGO: dict[str, int] = {
     "CONTRATO_ANULADO": 409,
 }
 
-# Código y mensaje de un `HTTPException` que no trae los suyos (ruta inexistente, 405…).
-_POR_STATUS: dict[int, tuple[str, str]] = {
-    400: ("SOLICITUD_INVALIDA", "La solicitud no es válida."),
-    401: ("NO_AUTENTICADO", "Se requiere autenticación."),
-    403: ("ACCESO_DENEGADO", "No tiene permiso para realizar esta operación."),
-    404: ("RECURSO_NO_ENCONTRADO", "El recurso solicitado no existe."),
-    405: ("METODO_NO_PERMITIDO", "El método HTTP no está permitido en este recurso."),
-    409: ("CONFLICTO_DE_DATOS", MENSAJE_CONFLICTO_DE_DATOS),
-    503: ("SERVICIO_NO_DISPONIBLE", MENSAJE_SERVICIO_NO_DISPONIBLE),
-}
+# Tipos de error de Pydantic que significan "esto no es un UUID".
+_TIPOS_UUID_INVALIDO = frozenset({"uuid_parsing", "uuid_type", "uuid_version"})
 
 # Excepciones que significan "la base no responde" (S19: 503, no 500).
 _ERRORES_DE_CONEXION: tuple[type[BaseException], ...] = (
@@ -83,47 +82,54 @@ def respuesta_de_error(
     )
 
 
-def _servicio_no_disponible() -> JSONResponse:
-    return respuesta_de_error(503, "SERVICIO_NO_DISPONIBLE", MENSAJE_SERVICIO_NO_DISPONIBLE)
-
-
-def _error_interno() -> JSONResponse:
-    return respuesta_de_error(500, "ERROR_INTERNO", MENSAJE_ERROR_INTERNO)
+def respuesta_generica(error: ErrorGenerico, headers: dict[str, str] | None = None) -> JSONResponse:
+    return respuesta_de_error(error.status, error.codigo, error.mensaje, headers)
 
 
 async def manejar_error_de_dominio(_: Request, exc: CateringDomainError) -> JSONResponse:
     return respuesta_de_error(STATUS_POR_CODIGO.get(exc.codigo, 400), exc.codigo, str(exc))
 
 
+def _campo(loc: tuple) -> str | None:
+    """Último nombre de campo de la ubicación de Pydantic (`("body", "x", 0)` → `x`)."""
+    nombres = [parte for parte in loc[1:] if isinstance(parte, str)]
+    return nombres[-1] if nombres else None
+
+
 async def manejar_validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
-    detalles = "; ".join(
-        f"{'.'.join(str(parte) for parte in error.get('loc', ()))}: {error.get('msg', '')}"
-        for error in exc.errors()
-    )
-    return respuesta_de_error(400, "SOLICITUD_INVALIDA", f"Solicitud inválida. {detalles}".strip())
+    # D2.1: un mensaje fijo por caso, sin el texto en inglés de Pydantic.
+    errores = exc.errors()
+    primero = errores[0] if errores else {}
+    loc = tuple(primero.get("loc", ()))
+    campo = _campo(loc)
+    if campo and loc[0] in ("path", "query") and primero.get("type") in _TIPOS_UUID_INVALIDO:
+        return respuesta_de_error(400, "ID_INVALIDO", genericos.mensaje_id_invalido(campo))
+    if campo:
+        return respuesta_de_error(
+            400, genericos.SOLICITUD_INVALIDA.codigo, genericos.mensaje_campo_invalido(campo)
+        )
+    return respuesta_generica(genericos.SOLICITUD_INVALIDA)
 
 
 async def manejar_valor_invalido(request: Request, exc: ValueError) -> JSONResponse:
-    # Los value objects del dominio validan su entrada con ValueError (p. ej. dirección vacía).
+    # Los value objects del dominio validan su entrada con ValueError (p. ej. dirección vacía);
+    # su texto no viaja al cliente (D2.1).
     # Un `ValidationError` de Pydantic aquí no viene del cliente (eso es RequestValidationError):
     # es un modelo de respuesta mal construido, o sea un bug.
     if isinstance(exc, ValidationError):
         return await manejar_error_inesperado(request, exc)
-    return respuesta_de_error(400, "SOLICITUD_INVALIDA", str(exc))
+    return respuesta_generica(genericos.VALOR_INVALIDO)
 
 
 async def manejar_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    headers = getattr(exc, "headers", None)
     codigo = getattr(exc, "codigo", None)
     if codigo is not None:
-        mensaje = str(exc.detail)
-    else:
-        codigo, mensaje = _POR_STATUS.get(
-            exc.status_code,
-            ("SOLICITUD_INVALIDA", "La solicitud no es válida.")
-            if exc.status_code < 500
-            else ("ERROR_INTERNO", MENSAJE_ERROR_INTERNO),
-        )
-    return respuesta_de_error(exc.status_code, codigo, mensaje, getattr(exc, "headers", None))
+        return respuesta_de_error(exc.status_code, codigo, str(exc.detail), headers)
+    generico = genericos.POR_STATUS.get(exc.status_code)
+    if generico is None:
+        generico = genericos.SOLICITUD_INVALIDA if exc.status_code < 500 else genericos.ERROR_INTERNO
+    return respuesta_de_error(exc.status_code, generico.codigo, generico.mensaje, headers)
 
 
 def _sqlstate(exc: DBAPIError) -> str:
@@ -137,30 +143,28 @@ async def manejar_error_de_base(request: Request, exc: DBAPIError) -> JSONRespon
     # clase SQLSTATE (22 datos, 23 integridad, 08 conexión, 57P apagado del servidor).
     sqlstate = _sqlstate(exc)
     if isinstance(exc, IntegrityError) or sqlstate.startswith("23"):
-        return respuesta_de_error(409, "CONFLICTO_DE_DATOS", MENSAJE_CONFLICTO_DE_DATOS)
+        return respuesta_generica(genericos.CONFLICTO_DE_DATOS)
     if isinstance(exc, DataError) or sqlstate.startswith("22"):
         # La base rechaza un valor del cliente (texto más largo que la columna, carácter NUL…).
-        return respuesta_de_error(
-            400, "SOLICITUD_INVALIDA", "Algún valor de la solicitud no es válido para el sistema."
-        )
+        return respuesta_generica(genericos.DATO_FUERA_DE_RANGO)
     if (
         isinstance(exc, (OperationalError, InterfaceError))
         or exc.connection_invalidated
         or sqlstate.startswith(("08", "57P"))
     ):
         logger.warning("Base de datos no disponible en %s: %s", request.url.path, exc)
-        return _servicio_no_disponible()
+        return respuesta_generica(genericos.SERVICIO_NO_DISPONIBLE)
     return await manejar_error_inesperado(request, exc)
 
 
 async def manejar_conexion_caida(request: Request, exc: Exception) -> JSONResponse:
     logger.warning("Dependencia no disponible en %s: %r", request.url.path, exc)
-    return _servicio_no_disponible()
+    return respuesta_generica(genericos.SERVICIO_NO_DISPONIBLE)
 
 
 async def manejar_error_inesperado(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("Error no controlado en %s %s", request.method, request.url.path, exc_info=exc)
-    return _error_interno()
+    return respuesta_generica(genericos.ERROR_INTERNO)
 
 
 def registrar_manejadores_de_errores(app: FastAPI) -> None:

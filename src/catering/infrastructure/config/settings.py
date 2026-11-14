@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
 
+    # S27 (D2.1): un cuerpo mayor responde 413 SOLICITUD_DEMASIADO_GRANDE. 1 MiB sobra para
+    # cualquier petición de la API (la más grande es la creación de un calendario).
+    max_tamano_solicitud_bytes: int = 1_048_576
+
     # Service Discovery (Consul). Vacío = no se registra (desarrollo local y tests).
     servicio_nombre: str = "ms-catering"
     servicio_puerto: int = 8000

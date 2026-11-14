@@ -73,8 +73,8 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
     entrega = f"/calendarios/{calendario_id}/entregas/2099-01-05"
     largo = "x" * 600  # más que la columna `direccion` (500)
     return [
-        ("GET", "/calendarios/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
-        ("GET", "/calendarios/paciente/123", {}, 400, "SOLICITUD_INVALIDA"),
+        ("GET", "/calendarios/no-es-uuid", {}, 400, "ID_INVALIDO"),
+        ("GET", "/calendarios/paciente/123", {}, 400, "ID_INVALIDO"),
         ("GET", "/calendarios/entregas/fecha/2099-13-45", {}, 400, "SOLICITUD_INVALIDA"),
         ("GET", "/calendarios/verificar-modificacion", {}, 400, "SOLICITUD_INVALIDA"),
         (
@@ -112,35 +112,42 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
             "/calendarios",
             {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": ""}}},
             400,
-            "SOLICITUD_INVALIDA",
+            "VALOR_INVALIDO",
         ),
         (
             "POST",
             "/calendarios",
             {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": largo}}},
             400,
-            "SOLICITUD_INVALIDA",
+            "DATO_FUERA_DE_RANGO",
         ),
         (
             "POST",
             "/calendarios",
             {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": "a\u0000b"}}},
             400,
-            "SOLICITUD_INVALIDA",
+            "DATO_FUERA_DE_RANGO",
         ),
         ("PATCH", f"/calendarios/{calendario_id}/entregas/no-fecha/direccion",
          {"json": {"nueva_direccion": DIRECCION_TRABAJO}}, 400, "SOLICITUD_INVALIDA"),
         ("PATCH", f"{entrega}/direccion", {"json": {}}, 400, "SOLICITUD_INVALIDA"),
         ("PATCH", f"{entrega}/direccion", {"json": {"nueva_direccion": {"direccion": " "}}},
-         400, "SOLICITUD_INVALIDA"),
+         400, "VALOR_INVALIDO"),
         ("PATCH", f"{entrega}/sin-entrega", {"json": {"motivo": 123}}, 400, "SOLICITUD_INVALIDA"),
         ("PATCH", f"{entrega}/direccion-habitual", {"json": {"nombre_direccion": None}},
          400, "SOLICITUD_INVALIDA"),
         ("POST", f"/calendarios/{calendario_id}/direcciones", {"json": {"nombre": "casa"}},
          400, "SOLICITUD_INVALIDA"),
         ("POST", f"/calendarios/{calendario_id}/direcciones",
-         {"json": {"nombre": "x" * 150, "direccion": DIRECCION_TRABAJO}}, 400, "SOLICITUD_INVALIDA"),
-        ("DELETE", "/calendarios/no-es-uuid", {}, 400, "SOLICITUD_INVALIDA"),
+         {"json": {"nombre": "x" * 150, "direccion": DIRECCION_TRABAJO}}, 400, "DATO_FUERA_DE_RANGO"),
+        ("DELETE", "/calendarios/no-es-uuid", {}, 400, "ID_INVALIDO"),
+        (
+            "POST",
+            "/calendarios",
+            {"content": b"paciente", "headers": {"Content-Type": "text/plain"}},
+            415,
+            "TIPO_DE_CONTENIDO_NO_SOPORTADO",
+        ),
         ("PUT", "/calendarios", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
@@ -185,8 +192,8 @@ async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_201_falso(clien
     respuesta = await cliente.post("/calendarios", json=cuerpo)
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
-    assert (await cliente.get(f"/calendarios/paciente/{paciente_id}")).status_code == 404
+    _assert_cuerpo_de_error(respuesta, 400, "DATO_FUERA_DE_RANGO")
+    assert (await cliente.get(f"/calendarios/paciente/{paciente_id}")).status_code == 400
 
 
 async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
@@ -195,15 +202,28 @@ async def test_un_error_de_validacion_devuelve_400_y_nunca_422(cliente):
 
     # Assert
     _assert_cuerpo_de_error(respuesta, 400, "SOLICITUD_INVALIDA")
-    assert "paciente_id" in respuesta.json()["mensaje"]
+    assert "pacienteId" in respuesta.json()["mensaje"]
 
 
-async def test_un_calendario_inexistente_devuelve_404_con_cuerpo_codigo_y_mensaje(cliente):
-    # Act
+async def test_un_calendario_inexistente_devuelve_400_con_cuerpo_codigo_y_mensaje(cliente):
+    # Act — D2: un id bien formado que no existe es 400; el 404 es solo para un path
     respuesta = await cliente.get(f"/calendarios/{uuid4()}/direcciones")
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 404, "CALENDARIO_NO_ENCONTRADO")
+    _assert_cuerpo_de_error(respuesta, 400, "CALENDARIO_NO_ENCONTRADO")
+
+
+async def test_un_cuerpo_mayor_que_el_maximo_devuelve_413_sin_llegar_al_endpoint(cliente):
+    # Arrange — un megabyte y un poco más
+    cuerpo = b"{" + b" " * (1024 * 1024) + b"}"
+
+    # Act
+    respuesta = await cliente.post(
+        "/calendarios", content=cuerpo, headers={"Content-Type": "application/json"}
+    )
+
+    # Assert
+    _assert_cuerpo_de_error(respuesta, 413, "SOLICITUD_DEMASIADO_GRANDE")
 
 
 async def test_un_conflicto_de_estado_devuelve_409_con_cuerpo_codigo_y_mensaje(cliente):
@@ -329,7 +349,7 @@ async def test_un_paciente_sin_claim_paciente_id_devuelve_403(cliente):
     _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
 
 
-async def test_un_paciente_sin_claim_sobre_un_calendario_inexistente_devuelve_403_antes_que_404(
+async def test_un_paciente_sin_claim_sobre_un_calendario_inexistente_devuelve_403_antes_que_400(
     cliente,
 ):
     # Act — el token se rechaza antes de cargar nada: no revela si el calendario existe
@@ -395,8 +415,8 @@ async def test_un_paciente_que_pide_el_calendario_de_otro_paciente_devuelve_403(
     _assert_cuerpo_de_error(respuesta, 403, "ACCESO_DENEGADO")
 
 
-async def test_un_paciente_sobre_un_calendario_inexistente_devuelve_404(cliente):
-    # Act — primero se carga (404) y después se comprueba la pertenencia
+async def test_un_paciente_sobre_un_calendario_inexistente_devuelve_400(cliente):
+    # Act — primero se carga (400) y después se comprueba la pertenencia
     respuesta = await cliente.patch(
         f"/calendarios/{uuid4()}/entregas/2099-01-05/sin-entrega",
         json={},
@@ -404,7 +424,7 @@ async def test_un_paciente_sobre_un_calendario_inexistente_devuelve_404(cliente)
     )
 
     # Assert
-    _assert_cuerpo_de_error(respuesta, 404, "CALENDARIO_NO_ENCONTRADO")
+    _assert_cuerpo_de_error(respuesta, 400, "CALENDARIO_NO_ENCONTRADO")
 
 
 async def test_un_paciente_sobre_su_propio_calendario_lee_y_modifica_con_exito(cliente):

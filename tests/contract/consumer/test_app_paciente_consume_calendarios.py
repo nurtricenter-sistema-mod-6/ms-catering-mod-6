@@ -136,7 +136,7 @@ async def test_obtener_calendario_inexistente_lanza_calendario_no_encontrado(pac
         .with_request("GET", f"/calendarios/{CALENDARIO_INEXISTENTE_ID}")
         .with_header("Accept", "application/json")
         .with_header("Authorization", AUTORIZACION)
-        .will_respond_with(404)
+        .will_respond_with(400)
         .with_body(
             {
                 "codigo": "CALENDARIO_NO_ENCONTRADO",

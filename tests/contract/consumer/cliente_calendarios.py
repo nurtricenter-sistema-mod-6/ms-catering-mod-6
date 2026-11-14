@@ -13,7 +13,14 @@ import httpx
 
 
 class CalendarioNoEncontrado(Exception):
-    """ms-catering respondió 404 para el calendario pedido."""
+    """ms-catering respondió 400 `CALENDARIO_NO_ENCONTRADO` (D2: el 404 es solo para un path)."""
+
+
+def _no_encontrado(respuesta: httpx.Response) -> bool:
+    return (
+        respuesta.status_code == 400
+        and respuesta.json().get("codigo") == "CALENDARIO_NO_ENCONTRADO"
+    )
 
 
 class ClienteCalendarios:
@@ -26,7 +33,7 @@ class ClienteCalendarios:
             respuesta = await client.get(
                 f"/calendarios/{calendario_id}", headers=self._cabeceras
             )
-        if respuesta.status_code == 404:
+        if _no_encontrado(respuesta):
             raise CalendarioNoEncontrado(str(calendario_id))
         respuesta.raise_for_status()
         return respuesta.json()
@@ -36,7 +43,7 @@ class ClienteCalendarios:
             respuesta = await client.get(
                 f"/calendarios/paciente/{paciente_id}", headers=self._cabeceras
             )
-        if respuesta.status_code == 404:
+        if _no_encontrado(respuesta):
             raise CalendarioNoEncontrado(str(paciente_id))
         respuesta.raise_for_status()
         return respuesta.json()

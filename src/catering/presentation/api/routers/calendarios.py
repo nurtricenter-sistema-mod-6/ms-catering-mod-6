@@ -185,7 +185,7 @@ async def obtener_calendario_paciente(
     calendario = await handler.ejecutar(ObtenerCalendarioPacienteQuery(paciente_id=paciente_id))
     if calendario is None:
         raise ErrorHttp(
-            404,
+            400,
             "CALENDARIO_NO_ENCONTRADO",
             f"No se encontró un calendario activo para el paciente '{paciente_id}'.",
         )

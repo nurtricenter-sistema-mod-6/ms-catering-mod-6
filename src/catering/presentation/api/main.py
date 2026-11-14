@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI
 
 from catering.infrastructure.config import settings
 from catering.presentation.api.errores import registrar_manejadores_de_errores
+from catering.presentation.api.limites import LimitesDeSolicitud
 from catering.presentation.api.security import proteger
 
 logging.basicConfig(level=settings.log_level)
@@ -75,6 +76,9 @@ app = FastAPI(
 # ── Exception handlers (S19: cuerpo {codigo, mensaje}) ─────────────────────────
 
 registrar_manejadores_de_errores(app)
+
+# 413 y 415 antes de llegar al endpoint (S27, D2.1).
+app.add_middleware(LimitesDeSolicitud, max_bytes=settings.max_tamano_solicitud_bytes)
 
 
 # ── Routers ────────────────────────────────────────────────────────────────────

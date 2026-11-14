@@ -647,7 +647,7 @@
             }
           }
         },
-        "status": 404
+        "status": 400
       },
       "type": "Synchronous/HTTP"
     }

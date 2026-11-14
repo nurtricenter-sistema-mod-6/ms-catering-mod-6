@@ -332,4 +332,4 @@ async def test_aislamiento_paso_2_el_calendario_del_test_anterior_ya_no_existe(c
     respuesta = await cliente.get(f"/calendarios/paciente/{PACIENTE_DE_PRUEBA_DE_AISLAMIENTO}")
 
     # Assert
-    assert respuesta.status_code == 404
+    assert respuesta.status_code == 400
