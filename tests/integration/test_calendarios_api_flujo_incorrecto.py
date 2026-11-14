@@ -53,9 +53,9 @@ async def test_obtener_calendario_de_un_paciente_sin_calendario_devuelve_400(cli
     # Act
     respuesta = await cliente.get(f"/calendarios/paciente/{uuid4()}")
 
-    # Assert
+    # Assert — un código por caso: no es lo mismo que un id de calendario que no existe
     assert respuesta.status_code == 400
-    assert respuesta.json()["codigo"] == "CALENDARIO_NO_ENCONTRADO"
+    assert respuesta.json()["codigo"] == "PACIENTE_SIN_CALENDARIO_ACTIVO"
     assert "paciente" in respuesta.json()["mensaje"].lower()
 
 

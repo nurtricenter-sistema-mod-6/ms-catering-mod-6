@@ -34,13 +34,12 @@ from catering.application.use_cases import (
     VerificarPuedeModificarHandler,
 )
 from catering.application.reloj import Reloj
-from catering.domain.exceptions import CalendarioNoEncontradoError
+from catering.domain.exceptions import CalendarioNoEncontradoError, PacienteSinCalendarioActivoError
 from catering.domain.model import CalendarioEntrega
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.domain.services import ValidadorCambioCalendarioService
 from catering.infrastructure.persistence import CalendarioEntregaRepositoryImpl, get_db_session
 from catering.infrastructure.reloj import RelojSistema
-from catering.presentation.api.errores import ErrorHttp
 from catering.presentation.api.schemas import (
     AsignarDireccionHabitualRequest,
     CalendarioResponse,
@@ -184,11 +183,7 @@ async def obtener_calendario_paciente(
     handler = ObtenerCalendarioPacienteHandler(repo)
     calendario = await handler.ejecutar(ObtenerCalendarioPacienteQuery(paciente_id=paciente_id))
     if calendario is None:
-        raise ErrorHttp(
-            400,
-            "CALENDARIO_NO_ENCONTRADO",
-            f"No se encontró un calendario activo para el paciente '{paciente_id}'.",
-        )
+        raise PacienteSinCalendarioActivoError(paciente_id)
     return calendario_to_response(calendario)
 
 

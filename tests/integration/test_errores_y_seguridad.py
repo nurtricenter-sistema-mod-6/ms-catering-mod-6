@@ -110,6 +110,20 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
         (
             "POST",
             "/calendarios",
+            {"json": cuerpo_calendario("00000000-0000-0000-0000-000000000000")},
+            400,
+            "ID_INVALIDO",
+        ),
+        (
+            "POST",
+            "/calendarios",
+            {"json": cuerpo_calendario(str(uuid4()), fecha_inicio="2100-01-01", fecha_fin="2100-01-15")},
+            400,
+            "FECHA_FUERA_DEL_RANGO_ADMITIDO",
+        ),
+        (
+            "POST",
+            "/calendarios",
             {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": ""}}},
             400,
             "VALOR_INVALIDO",

@@ -96,28 +96,56 @@ class DuracionInvalidaError(CateringDomainError):
 
 
 class FechasInvalidasError(CateringDomainError):
-    """I-C2: fechas dentro del rango del dominio y la de fin no anterior a la de inicio."""
+    """I-C2: la fecha de fin no es anterior a la de inicio."""
 
     codigo = "FECHAS_INVALIDAS"
 
-    def __init__(
-        self,
-        fecha_inicio: date | None,
-        fecha_fin: date | None = None,
-        detalle: str = "",
-        fuera_de_rango: date | None = None,
-    ):
-        if fuera_de_rango is not None:
-            # Decisión 7A (L28): `detalle` trae el rango admitido.
-            super().__init__(f"La fecha {fuera_de_rango} está fuera del rango admitido ({detalle}).")
-            return
-        if fecha_inicio is None:
-            # El contrato trae una fecha de inicio ilegible (S22: se responde a la saga igual).
-            super().__init__(f"La fecha de inicio no es una fecha válida ({detalle}).")
-            return
+    def __init__(self, fecha_inicio: date, fecha_fin: date):
         super().__init__(
             f"La fecha de fin ({fecha_fin}) no puede ser anterior a la de inicio ({fecha_inicio})."
         )
+
+
+class FechaFueraDelRangoAdmitidoError(CateringDomainError):
+    """I-C2 (decisión 7A, L28): las fechas del calendario están en el rango que admite el dominio."""
+
+    codigo = "FECHA_FUERA_DEL_RANGO_ADMITIDO"
+
+    def __init__(self, fecha: date, fecha_minima: date, fecha_maxima: date):
+        super().__init__(
+            f"La fecha {fecha} está fuera del rango admitido ({fecha_minima} a {fecha_maxima})."
+        )
+
+
+class FechaInicioIlegibleError(CateringDomainError):
+    """S22: el contrato trae una fecha de inicio ilegible; se responde a la saga igual."""
+
+    codigo = "FECHA_INICIO_ILEGIBLE"
+
+    def __init__(self, detalle: str):
+        # L30: el texto de este motivo viaja en calendario.rechazado y no cambia.
+        super().__init__(f"La fecha de inicio no es una fecha válida ({detalle}).")
+
+
+class IdInvalidoError(CateringDomainError):
+    """D6 y D2.1: un identificador vacío (UUID nulo) no identifica nada."""
+
+    codigo = "ID_INVALIDO"
+
+    def __init__(self, campo: str):
+        # El campo va en camelCase, como en los nombres JSON de HTTP (A5).
+        partes = campo.split("_")
+        campo_camel = partes[0] + "".join(parte.capitalize() for parte in partes[1:])
+        super().__init__(f"El identificador '{campo_camel}' no tiene un formato válido.")
+
+
+class PacienteSinCalendarioActivoError(CateringDomainError):
+    """El paciente no tiene un calendario activo (no es un id de calendario inexistente)."""
+
+    codigo = "PACIENTE_SIN_CALENDARIO_ACTIVO"
+
+    def __init__(self, paciente_id: UUID):
+        super().__init__(f"El paciente '{paciente_id}' no tiene un calendario activo.")
 
 
 class CalendarioSolapadoError(CateringDomainError):

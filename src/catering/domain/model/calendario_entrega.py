@@ -10,7 +10,9 @@ from catering.domain.exceptions.catering_exceptions import (
     EntregaNoEncontradaError,
     EntregaNoModificableError,
     FechaFueraDeRangoError,
+    FechaFueraDelRangoAdmitidoError,
     FechasInvalidasError,
+    IdInvalidoError,
     AnticipacionInsuficienteError,
 )
 from catering.domain.model.direccion_habitual import DireccionHabitual
@@ -82,6 +84,10 @@ class CalendarioEntrega:
         contrato_id: UUID | None = None,
         calendario_activo_del_paciente: "CalendarioEntrega | None" = None,
     ) -> "CalendarioEntrega":
+        # D6: un UUID nulo no identifica a nadie (id vacío ⇒ ID_INVALIDO).
+        cls._verificar_id(paciente_id, "paciente_id")
+        if plan_nutricional_id is not None:
+            cls._verificar_id(plan_nutricional_id, "plan_nutricional_id")
         # I-C2: el rango y el orden de las fechas se validan antes que la duración.
         cls._verificar_rango_del_dominio(fecha_inicio, fecha_fin)
         if fecha_fin < fecha_inicio:
@@ -418,12 +424,15 @@ class CalendarioEntrega:
         )
 
     @staticmethod
+    def _verificar_id(valor: UUID, campo: str) -> None:
+        if valor.int == 0:
+            raise IdInvalidoError(campo)
+
+    @staticmethod
     def _verificar_rango_del_dominio(fecha_inicio: date, fecha_fin: date) -> None:
         for fecha in (fecha_inicio, fecha_fin):
             if not (FECHA_MINIMA <= fecha <= FECHA_MAXIMA):
-                raise FechasInvalidasError(
-                    None, detalle=f"{FECHA_MINIMA} a {FECHA_MAXIMA}", fuera_de_rango=fecha
-                )
+                raise FechaFueraDelRangoAdmitidoError(fecha, FECHA_MINIMA, FECHA_MAXIMA)
 
     def _verificar_activo(self) -> None:
         if self._estado != EstadoCalendario.ACTIVO:

@@ -39,8 +39,12 @@ from catering.domain.exceptions import (
     EntregaNoEncontradaError,
     EntregaNoModificableError,
     FechaFueraDeRangoError,
+    FechaFueraDelRangoAdmitidoError,
+    FechaInicioIlegibleError,
     FechasInvalidasError,
+    IdInvalidoError,
     PacienteNoEncontradoError,
+    PacienteSinCalendarioActivoError,
 )
 from catering.presentation.api.errores import (
     MENSAJE_ERROR_INTERNO,
@@ -61,11 +65,15 @@ CASOS_DE_DOMINIO = [
     ),
     (DuracionInvalidaError(20), 400, "DURACION_INVALIDA"),
     (FechasInvalidasError(date(2026, 1, 15), date(2026, 1, 1)), 400, "FECHAS_INVALIDAS"),
+    (FechaFueraDelRangoAdmitidoError(date(2100, 1, 1), date(2000, 1, 1), date(2099, 12, 31)), 400, "FECHA_FUERA_DEL_RANGO_ADMITIDO"),
+    (FechaInicioIlegibleError("no-es-fecha"), 400, "FECHA_INICIO_ILEGIBLE"),
+    (IdInvalidoError("paciente_id"), 400, "ID_INVALIDO"),
     # 400 — el recurso no existe (D2: el 404 queda solo para un path que no existe)
     (CalendarioNoEncontradoError(uuid4()), 400, "CALENDARIO_NO_ENCONTRADO"),
     (EntregaNoEncontradaError(date(2026, 1, 5)), 400, "ENTREGA_NO_ENCONTRADA"),
     (PacienteNoEncontradoError(uuid4()), 400, "PACIENTE_NO_ENCONTRADO"),
     (DireccionHabitualNoEncontradaError("gimnasio"), 400, "DIRECCION_HABITUAL_NO_ENCONTRADA"),
+    (PacienteSinCalendarioActivoError(uuid4()), 400, "PACIENTE_SIN_CALENDARIO_ACTIVO"),
     # 409 — conflicto con el estado actual del recurso
     (EntregaNoModificableError(date(2026, 1, 5), "SIN_ENTREGA"), 409, "ENTREGA_NO_MODIFICABLE"),
     (CalendarioInactivoError("CANCELADO"), 409, "CALENDARIO_INACTIVO"),

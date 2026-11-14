@@ -25,6 +25,8 @@ from catering.domain.exceptions import (
     CateringDomainError,
     ContratoAnuladoError,
     DuracionInvalidaError,
+    FechaFueraDelRangoAdmitidoError,
+    FechaInicioIlegibleError,
     FechasInvalidasError,
 )
 from catering.domain.model import CalendarioEntrega, DireccionEntrega, EstadoCalendario
@@ -77,7 +79,7 @@ def _leer_periodo(payload: dict) -> tuple[date, int]:
     try:
         fecha_inicio = date.fromisoformat(str(campo(payload, "fechaInicio", "fecha_inicio"))[:10])
     except ValueError as error:
-        raise FechasInvalidasError(None, detalle=str(error)) from error
+        raise FechaInicioIlegibleError(str(error)) from error
     duracion = campo(payload, "duracionDias", "duracion_dias")
     # Decisión 4A (L28): solo un entero JSON. `int()` aceptaba "15", 15.7 (→ 15) y True (→ 1).
     if type(duracion) is not int:
@@ -123,7 +125,13 @@ async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) 
             plan_nutricional_id=await repo.plan_nutricional_vigente(paciente_id),
             calendario_activo_del_paciente=await repo.obtener_por_paciente(paciente_id),
         )
-    except (DuracionInvalidaError, FechasInvalidasError, CalendarioSolapadoError) as error:
+    except (
+        DuracionInvalidaError,
+        FechasInvalidasError,
+        FechaFueraDelRangoAdmitidoError,
+        FechaInicioIlegibleError,
+        CalendarioSolapadoError,
+    ) as error:
         await _rechazar(repo, contrato_id, paciente_id, error)
         return
     await repo.guardar(calendario)

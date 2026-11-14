@@ -7,7 +7,7 @@
 - `contrato.anulado` descarta el calendario (estado DESCARTADO), de forma idempotente.
 """
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -15,7 +15,9 @@ from catering.domain.exceptions import (
     CalendarioInactivoError,
     CalendarioSolapadoError,
     DuracionInvalidaError,
+    FechaFueraDelRangoAdmitidoError,
     FechasInvalidasError,
+    IdInvalidoError,
 )
 from catering.domain.model import CalendarioEntrega, EstadoCalendario, EstadoEntrega
 from catering.domain.model.eventos import (
@@ -214,22 +216,22 @@ def test_descartar_un_calendario_completado_lanza_calendario_inactivo(construir_
         (date(1999, 12, 20), date(2000, 1, 3)),
     ],
 )
-def test_crear_con_fechas_fuera_del_rango_del_dominio_lanza_fechas_invalidas(
+def test_crear_con_fechas_fuera_del_rango_del_dominio_lanza_fecha_fuera_del_rango_admitido(
     direccion_domicilio, inicio, fin
 ):
-    # Act / Assert
-    with pytest.raises(FechasInvalidasError):
+    # Act / Assert — un código por caso: no es el mismo error que fin < inicio
+    with pytest.raises(FechaFueraDelRangoAdmitidoError):
         CalendarioEntrega.crear(
             paciente_id=uuid4(), fecha_inicio=inicio, fecha_fin=fin, direccion_default=direccion_domicilio
         )
 
 
 @pytest.mark.parametrize("inicio", [date(9999, 12, 31), date(9999, 12, 20), date(1999, 12, 31)])
-def test_crear_para_contrato_con_inicio_fuera_del_rango_lanza_fechas_invalidas(
+def test_crear_para_contrato_con_inicio_fuera_del_rango_lanza_fecha_fuera_del_rango_admitido(
     direccion_domicilio, inicio
 ):
     # Act / Assert
-    with pytest.raises(FechasInvalidasError):
+    with pytest.raises(FechaFueraDelRangoAdmitidoError):
         CalendarioEntrega.crear_para_contrato(
             contrato_id=uuid4(),
             paciente_id=uuid4(),
@@ -237,6 +239,28 @@ def test_crear_para_contrato_con_inicio_fuera_del_rango_lanza_fechas_invalidas(
             duracion_dias=15,
             direccion_default=direccion_domicilio,
         )
+
+
+def test_crear_con_paciente_vacio_lanza_id_invalido(direccion_domicilio):
+    # Act / Assert — D6: el UUID nulo no es un paciente; root: id vacío ⇒ ID_INVALIDO
+    with pytest.raises(IdInvalidoError) as error:
+        CalendarioEntrega.crear(
+            paciente_id=UUID(int=0),
+            fecha_inicio=INICIO,
+            fecha_fin=date(2026, 1, 15),
+            direccion_default=direccion_domicilio,
+        )
+
+    assert error.value.codigo == "ID_INVALIDO"
+    assert str(error.value) == "El identificador 'pacienteId' no tiene un formato válido."
+
+
+def test_crear_con_plan_nutricional_vacio_lanza_id_invalido(direccion_domicilio):
+    # Act / Assert
+    with pytest.raises(IdInvalidoError) as error:
+        _crear(direccion_domicilio, date(2026, 1, 15), plan_nutricional_id=UUID(int=0))
+
+    assert str(error.value) == "El identificador 'planNutricionalId' no tiene un formato válido."
 
 
 def test_crear_en_los_bordes_del_rango_del_dominio_lo_permite(direccion_domicilio):

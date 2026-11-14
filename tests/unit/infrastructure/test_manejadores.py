@@ -134,11 +134,11 @@ async def test_servicio_contratado_guarda_el_contrato_en_el_calendario(repo):
         ({"duracionDias": 15.0}, "DURACION_INVALIDA"),
         ({"duracionDias": True}, "DURACION_INVALIDA"),
         # Decisión A (L28): fechas fuera del rango del dominio, sin desbordar timedelta.
-        ({"fechaInicio": "9999-12-31"}, "FECHAS_INVALIDAS"),
-        ({"fechaInicio": "1999-12-31"}, "FECHAS_INVALIDAS"),
+        ({"fechaInicio": "9999-12-31"}, "FECHA_FUERA_DEL_RANGO_ADMITIDO"),
+        ({"fechaInicio": "1999-12-31"}, "FECHA_FUERA_DEL_RANGO_ADMITIDO"),
         ({"duracionDias": "quince"}, "DURACION_INVALIDA"),
-        ({"fechaInicio": "2026-02-30"}, "FECHAS_INVALIDAS"),
-        ({"fechaInicio": "no-es-fecha"}, "FECHAS_INVALIDAS"),
+        ({"fechaInicio": "2026-02-30"}, "FECHA_INICIO_ILEGIBLE"),
+        ({"fechaInicio": "no-es-fecha"}, "FECHA_INICIO_ILEGIBLE"),
     ],
 )
 async def test_servicio_contratado_que_no_permite_crear_el_calendario_publica_rechazo(
