@@ -39,7 +39,7 @@ async def test_crear_calendario_devuelve_las_fechas_de_auditoria_en_menos_cuatro
     respuesta = await cliente.post("/calendarios", json=cuerpo_calendario(str(uuid4())))
 
     # Assert
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     cuerpo = respuesta.json()
     assert cuerpo["fecha_creacion"] == "2026-03-01T09:00:00-04:00"
     assert cuerpo["fecha_modificacion"] == "2026-03-01T09:00:00-04:00"
@@ -61,7 +61,7 @@ async def test_cambiar_la_direccion_de_un_dia_mueve_la_modificacion_de_la_entreg
     )
 
     # Assert
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
     calendario = (await cliente.get(f"/calendarios/{creado['id']}")).json()
     entregas = (await cliente.get(f"/calendarios/{creado['id']}/entregas")).json()
     cambiada = next(e for e in entregas if e["fecha"] == "2099-01-05")

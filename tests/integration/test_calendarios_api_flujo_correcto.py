@@ -73,7 +73,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
         "/calendarios", json=cuerpo_calendario(paciente_id, plan_nutricional_id=plan_id)
     )
 
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     calendario = respuesta.json()
     calendario_id = calendario["id"]
     assert calendario["paciente_id"] == paciente_id
@@ -101,7 +101,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
         f"/calendarios/{calendario_id}/entregas/2099-01-03/direccion",
         json={"nueva_direccion": DIRECCION_TRABAJO},
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     entregas = (await cliente.get(f"/calendarios/{calendario_id}/entregas")).json()
     cambiada = next(e for e in entregas if e["fecha"] == "2099-01-03")
@@ -115,7 +115,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
         f"/calendarios/{calendario_id}/direcciones",
         json={"nombre": "trabajo", "direccion": DIRECCION_TRABAJO, "es_principal": True},
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     direcciones = (await cliente.get(f"/calendarios/{calendario_id}/direcciones")).json()
     assert len(direcciones) == 1
@@ -127,7 +127,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
         f"/calendarios/{calendario_id}/entregas/2099-01-06/direccion-habitual",
         json={"nombre_direccion": "trabajo"},
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2099-01-06")["direccion"] == "Calle Libertad 456, piso 3"
@@ -137,7 +137,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
         f"/calendarios/{calendario_id}/entregas/2099-01-10/sin-entrega",
         json={"motivo": "Viaje de trabajo"},
     )
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2099-01-10")["estado"] == "SIN_ENTREGA"
@@ -149,7 +149,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
 
     # Act / Assert — 8. Cancelar el calendario
     respuesta = await cliente.delete(f"/calendarios/{calendario_id}")
-    assert respuesta.status_code == 204
+    assert respuesta.status_code == 200
 
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert calendario["estado"] == "CANCELADO"
@@ -170,7 +170,7 @@ async def test_crear_calendario_de_treinta_dias_genera_una_entrega_por_dia(clien
     respuesta = await cliente.post("/calendarios", json=cuerpo)
 
     # Assert
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     assert respuesta.json()["total_dias"] == 30
     assert respuesta.json()["entregas"][0]["fecha"] == "2099-03-01"
     assert respuesta.json()["entregas"][-1]["fecha"] == "2099-03-30"
@@ -313,7 +313,7 @@ async def test_aislamiento_paso_1_crea_un_calendario_para_un_paciente_fijo(clien
     )
 
     # Assert — dentro de este test el calendario existe y se puede consultar
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     consulta = await cliente.get(f"/calendarios/paciente/{PACIENTE_DE_PRUEBA_DE_AISLAMIENTO}")
     assert consulta.status_code == 200
 

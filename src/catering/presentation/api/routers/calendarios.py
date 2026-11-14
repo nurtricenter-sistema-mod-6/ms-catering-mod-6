@@ -72,7 +72,7 @@ _solo_admin = [Depends(proteger(lectura=("admin",), escritura=("admin",)))]
 async def _get_repo(
     # scope="function": el commit de `get_db_session` ocurre ANTES de enviar la respuesta. Con el
     # scope por defecto ("request"), si PostgreSQL rechazara el commit el cliente ya habría
-    # recibido un 201/204 de algo que no se guardó.
+    # recibido un 200 de algo que no se guardó.
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> CalendarioEntregaRepository:
     return CalendarioEntregaRepositoryImpl(session)
@@ -104,6 +104,19 @@ async def _cargar_calendario(
     return calendario
 
 
+async def _calendario_como_su_get(
+    calendario_id: UUID, repo: CalendarioEntregaRepository
+) -> CalendarioResponse:
+    """A5 (S27): toda escritura responde 200 con el calendario tal como lo devuelve su GET.
+
+    Se relee después del comando: las fechas de auditoría (S23) las fija el flush.
+    """
+    calendario = await repo.obtener_por_id(calendario_id)
+    if calendario is None:
+        raise CalendarioNoEncontradoError(calendario_id)
+    return calendario_to_response(calendario)
+
+
 async def _exigir_pertenencia(
     calendario_id: UUID, repo: CalendarioEntregaRepository, usuario: dict | None
 ) -> None:
@@ -114,7 +127,7 @@ async def _exigir_pertenencia(
 
 # ── Calendarios ────────────────────────────────────────────────────────────────
 
-@router.post("", response_model=CalendarioResponse, status_code=201, dependencies=_solo_admin)
+@router.post("", response_model=CalendarioResponse, dependencies=_solo_admin)
 async def crear_calendario(
     body: CrearCalendarioRequest,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
@@ -132,8 +145,7 @@ async def crear_calendario(
         plan_nutricional_id=body.plan_nutricional_id,
     )
     calendario = await uc.ejecutar(cmd)
-    # S23: las fechas de auditoría las fija el flush; se relee para devolverlas ya persistidas.
-    return calendario_to_response(await repo.obtener_por_id(calendario.id) or calendario)
+    return await _calendario_como_su_get(calendario.id, repo)
 
 
 @router.get("", response_model=list[CalendarioResponse], dependencies=_solo_admin)
@@ -197,13 +209,15 @@ async def obtener_calendario(
     return calendario_to_response(calendario)
 
 
-@router.delete("/{calendario_id}", status_code=204, dependencies=_solo_admin)
+@router.delete("/{calendario_id}", response_model=CalendarioResponse, dependencies=_solo_admin)
 async def cancelar_calendario(
     calendario_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
 ):
     uc = CancelarCalendarioUseCase(repo)
     await uc.ejecutar(CancelarCalendarioCommand(calendario_id=calendario_id))
+    # La cancelación es lógica: el calendario sigue existiendo, en estado CANCELADO.
+    return await _calendario_como_su_get(calendario_id, repo)
 
 
 # ── Entregas ───────────────────────────────────────────────────────────────────
@@ -221,7 +235,7 @@ async def listar_entregas(
     ]
 
 
-@router.patch("/{calendario_id}/entregas/{fecha}/direccion", status_code=204)
+@router.patch("/{calendario_id}/entregas/{fecha}/direccion", response_model=CalendarioResponse)
 async def cambiar_direccion_entrega(
     calendario_id: UUID,
     fecha: date,
@@ -243,9 +257,10 @@ async def cambiar_direccion_entrega(
         fecha_solicitud=reloj.hoy_negocio(),
     )
     await uc.ejecutar(cmd)
+    return await _calendario_como_su_get(calendario_id, repo)
 
 
-@router.patch("/{calendario_id}/entregas/{fecha}/sin-entrega", status_code=204)
+@router.patch("/{calendario_id}/entregas/{fecha}/sin-entrega", response_model=CalendarioResponse)
 async def marcar_sin_entrega(
     calendario_id: UUID,
     fecha: date,
@@ -263,9 +278,12 @@ async def marcar_sin_entrega(
         motivo=body.motivo,
     )
     await uc.ejecutar(cmd)
+    return await _calendario_como_su_get(calendario_id, repo)
 
 
-@router.patch("/{calendario_id}/entregas/{fecha}/direccion-habitual", status_code=204)
+@router.patch(
+    "/{calendario_id}/entregas/{fecha}/direccion-habitual", response_model=CalendarioResponse
+)
 async def asignar_direccion_habitual_a_dia(
     calendario_id: UUID,
     fecha: date,
@@ -283,11 +301,12 @@ async def asignar_direccion_habitual_a_dia(
         fecha_solicitud=reloj.hoy_negocio(),
     )
     await uc.ejecutar(cmd)
+    return await _calendario_como_su_get(calendario_id, repo)
 
 
 # ── Direcciones habituales ─────────────────────────────────────────────────────
 
-@router.post("/{calendario_id}/direcciones", status_code=204)
+@router.post("/{calendario_id}/direcciones", response_model=CalendarioResponse)
 async def registrar_direccion_habitual(
     calendario_id: UUID,
     body: RegistrarDireccionHabitualRequest,
@@ -307,6 +326,7 @@ async def registrar_direccion_habitual(
         es_principal=body.es_principal,
     )
     await uc.ejecutar(cmd)
+    return await _calendario_como_su_get(calendario_id, repo)
 
 
 @router.get("/{calendario_id}/direcciones", response_model=list[DireccionHabitualResponse])

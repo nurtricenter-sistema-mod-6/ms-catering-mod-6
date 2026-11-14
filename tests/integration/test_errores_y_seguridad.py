@@ -8,7 +8,7 @@ que necesita otro usuario manda su propio token con `emitir_token`.
 - **Ningún 500 por entrada del cliente**: un catálogo de peticiones malformadas
   debe responder 4xx con el cuerpo `{codigo, mensaje}`.
 - **Seguridad**: 401 sin token, 403 por rol, 403 de paciente sin `paciente_id` o
-  sobre un calendario ajeno, y 200/204 sobre el propio.
+  sobre un calendario ajeno, y 200 sobre el propio.
 - **503 y 500 residual**: una base inalcanzable de verdad (puerto cerrado) y una
   app de prueba con una ruta que falla, para comprobar que FastAPI enruta la
   excepción hasta el manejador residual.
@@ -46,7 +46,7 @@ async def _crear_calendario(cliente, paciente_id: str | None = None, **cambios) 
     """Crea (como admin) un calendario 2099 de 15 días; devuelve (calendario_id, paciente_id)."""
     paciente_id = paciente_id or str(uuid4())
     respuesta = await cliente.post("/calendarios", json=cuerpo_calendario(paciente_id, **cambios))
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     return respuesta.json()["id"], paciente_id
 
 
@@ -196,9 +196,9 @@ async def test_ninguna_peticion_malformada_del_cliente_devuelve_500(cliente):
     assert not fallos, "\n".join(fallos)
 
 
-async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_201_falso(cliente):
+async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_200_falso(cliente):
     """El commit ocurre antes de responder: si PostgreSQL rechaza el INSERT, el
-    cliente no recibe un 201 de algo que nunca se guardó."""
+    cliente no recibe un 200 de algo que nunca se guardó."""
     # Arrange
     paciente_id = str(uuid4())
     cuerpo = {**cuerpo_calendario(paciente_id), "direccion_inicial": {"direccion": "x" * 600}}
@@ -514,8 +514,8 @@ async def test_un_paciente_sobre_su_propio_calendario_lee_y_modifica_con_exito(c
 
     # Assert
     assert [lectura.status_code, por_paciente.status_code, entregas.status_code] == [200, 200, 200]
-    assert [registro.status_code, direcciones.status_code] == [204, 200]
-    assert [sin_entrega.status_code, cambio.status_code, habitual.status_code] == [204, 204, 204]
+    assert [registro.status_code, direcciones.status_code] == [200, 200]
+    assert [sin_entrega.status_code, cambio.status_code, habitual.status_code] == [200, 200, 200]
     calendario = (await cliente.get(base)).json()
     assert entrega_del(calendario, "2099-01-05")["estado"] == "SIN_ENTREGA"
     assert entrega_del(calendario, "2099-01-06")["direccion"] == DIRECCION_TRABAJO["direccion"]
@@ -563,5 +563,5 @@ async def test_la_regla_de_dos_dias_usa_la_fecha_de_la_paz_y_no_la_de_utc(client
     rechazado = await cliente.patch(f"{base}/2099-01-03/sin-entrega", json={})
 
     # Assert
-    assert permitido.status_code == 204
+    assert permitido.status_code == 200
     _assert_cuerpo_de_error(rechazado, 400, "ANTICIPACION_INSUFICIENTE")

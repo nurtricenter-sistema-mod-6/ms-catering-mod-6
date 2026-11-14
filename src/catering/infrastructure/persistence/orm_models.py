@@ -76,14 +76,28 @@ class CalendarioEntregaORM(Base):
     # I/O (MissingGreenlet). Así, si algún camino olvida cargar el agregado con
     # sus colecciones, falla en el acto con un error claro en vez de un 500 opaco.
     # Toda lectura del agregado pasa por `_EAGER` (calendario_repository_impl.py).
+    # Orden explícito: sin él, PostgreSQL devuelve primero las filas no modificadas (MVCC) y
+    # el GET de un calendario cambiaba el orden de sus entregas después de cada modificación.
     entregas: Mapped[list["EntregaORM"]] = relationship(
-        "EntregaORM", back_populates="calendario", cascade="all, delete-orphan", lazy="raise"
+        "EntregaORM",
+        back_populates="calendario",
+        cascade="all, delete-orphan",
+        lazy="raise",
+        order_by="EntregaORM.fecha",
     )
     direcciones_habituales: Mapped[list["DireccionHabitualORM"]] = relationship(
-        "DireccionHabitualORM", back_populates="calendario", cascade="all, delete-orphan", lazy="raise"
+        "DireccionHabitualORM",
+        back_populates="calendario",
+        cascade="all, delete-orphan",
+        lazy="raise",
+        order_by="(DireccionHabitualORM.fecha_creacion, DireccionHabitualORM.id)",
     )
     dias_sin_entrega: Mapped[list["DiaSinEntregaORM"]] = relationship(
-        "DiaSinEntregaORM", back_populates="calendario", cascade="all, delete-orphan", lazy="raise"
+        "DiaSinEntregaORM",
+        back_populates="calendario",
+        cascade="all, delete-orphan",
+        lazy="raise",
+        order_by="DiaSinEntregaORM.fecha",
     )
 
 

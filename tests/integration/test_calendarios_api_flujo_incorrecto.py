@@ -31,7 +31,7 @@ pytestmark = pytest.mark.integration
 async def _crear_calendario(cliente, **cambios) -> str:
     """Crea un calendario válido (2099, 15 días) y devuelve su id."""
     respuesta = await cliente.post("/calendarios", json=cuerpo_calendario(str(uuid4()), **cambios))
-    assert respuesta.status_code == 201
+    assert respuesta.status_code == 200
     return respuesta.json()["id"]
 
 
@@ -300,7 +300,7 @@ async def test_crear_un_segundo_calendario_activo_del_mismo_paciente_devuelve_40
     # Arrange
     paciente_id = str(uuid4())
     primero = await cliente.post("/calendarios", json=cuerpo_calendario(paciente_id))
-    assert primero.status_code == 201
+    assert primero.status_code == 200
 
     # Act
     segundo = await cliente.post(
