@@ -1,9 +1,9 @@
 # Eventos de integración — ms-catering (BC5)
 
 **Sistema:** NUR-TRICENTER · **Responsable:** Luis Humberto Navarro Ribeiro
-**Estado:** implementado (outbox + RabbitMQ). Contratos finales en `Eventos_Integracion_NUR-TRICENTER.docx`. Los eventos que este servicio
-**produce** salen de su código actual (agregado `CalendarioEntrega`); los que
-**consume** son una propuesta que debe confirmar el equipo que los produce.
+**Estado:** implementado (outbox + RabbitMQ), productor y consumidor.
+
+> **Jerarquía (G1).** Manda el catálogo de eventos de la raíz, `../../ESTADO-IMPLEMENTACION.md` §5 y §5.1, junto con `../../REGLAS-MINIMAS.md`. Este documento detalla los payloads de este servicio y no puede contradecirlos; si lo hace, se corrige este documento (G3). El `Eventos_Integracion_NUR-TRICENTER.docx` del grupo quedó reemplazado por ese catálogo.
 
 > **Evento de integración** = algo que **ya pasó** en este microservicio y que le
 > interesa a **otro** microservicio. Lo que solo le interesa a BC5 (registrar una
@@ -15,7 +15,7 @@
 ## 1. Convenciones del grupo (implementadas)
 
 > Esta sección reemplaza la propuesta original del sobre `{evento_id, tipo, datos…}`.
-> Lo acordado en `Eventos_Integracion_NUR-TRICENTER.docx` y lo que corre hoy es:
+> Lo que corre hoy (resumen del catálogo `../../ESTADO-IMPLEMENTACION.md` §5) es:
 
 | Aspecto | Convención |
 |---|---|
@@ -39,13 +39,14 @@
 | DiaReposicionAgregado | `dia_reposicion.agregado` | ms-catering |
 | EntregasDelDiaConfirmadas (corte D-1, S11) | `entregas_del_dia.confirmadas` | ms-catering |
 | ContratoAnulado (saga S22) | `contrato.anulado` | ms-contratos-facturacion |
-| ServicioContratado | `servicio.contratado` *(a confirmar con ms-contratos-facturacion)* | ms-contratos-facturacion |
-| ContratoCancelado / ContratoCompletado | `contrato.cancelado` · `contrato.completado` *(a confirmar)* | ms-contratos-facturacion |
+| ServicioContratado | `servicio.contratado` | ms-contratos-facturacion |
+| ContratoCancelado / ContratoCompletado | `contrato.cancelado` · `contrato.completado` | ms-contratos-facturacion |
+| ContratoConfirmado (saga S22, informativo) | `contrato.confirmado` | ms-contratos-facturacion |
 | PacienteRegistrado | `paciente.registrado` | ms-pacientes |
 | OrdenCancelada | `orden.cancelada` | ms-produccion-alimentos |
 
 Los nombres de los eventos consumidos que figuran más abajo (`ContratoServicioRegistrado`,
-`ContratoServicioCancelado`) eran la propuesta inicial; el nombre acordado es el del docx:
+`ContratoServicioCancelado`) eran la propuesta inicial; el nombre vigente es el del catálogo:
 **`ServicioContratado`** (`tipoServicio`: `EVALUACION | ASESORAMIENTO | CATERING`) y **`ContratoCancelado`**.
 
 ---
@@ -393,7 +394,7 @@ recibe la entrega nueva en el corte D-1 del día que corresponda.
 
 ## 4. Eventos que CONSUME ms-catering (lo que pido a los demás)
 
-Son **propuestas**: el equipo productor decide el contrato final.
+> **Histórico.** Las secciones de esta parte son la propuesta inicial (con sobre `tipo`/`datos` y nombres provisionales). Lo que viaja hoy no lleva sobre y usa las routing keys de la sección 1; los campos vigentes de cada evento consumido son los del catálogo `../../ESTADO-IMPLEMENTACION.md` §5 y §5.1 (G1).
 
 ### 4.1 `ContratoServicioRegistrado` — de ms-contratos-facturacion
 
@@ -615,6 +616,8 @@ su calendario (HU-25) qué días ya recibió.
 | Paciente → `PATCH .../direccion`, `.../sin-entrega`, `.../direccion-habitual` | Comandos desde la app (HU-26, HU-27, HU-30) | ✅ cubiertos por integración y Postman |
 
 ## 8. Pendientes por equipo
+
+> **Histórico.** Los acuerdos de eventos se cerraron en el catálogo `../../ESTADO-IMPLEMENTACION.md` §5 y §5.1 (G1); lo que siga abierto se registra en `../../INCOHERENCIAS.md` o en el plan.
 
 | Equipo | Qué necesito acordar |
 |---|---|
