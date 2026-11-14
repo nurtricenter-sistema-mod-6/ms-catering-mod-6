@@ -29,6 +29,7 @@ from catering.infrastructure.persistence import get_db_session
 from catering.presentation.api.errores import MENSAJE_ERROR_INTERNO, registrar_manejadores_de_errores
 from catering.presentation.api.main import app
 from catering.presentation.api.routers.calendarios import _get_reloj
+from catering.presentation.api.routers.health import url_del_broker
 from tests.integration.conftest import cabecera, emitir_token
 from tests.integration.test_calendarios_api_flujo_correcto import (
     DIRECCION_TRABAJO,
@@ -275,7 +276,49 @@ async def test_con_la_base_inalcanzable_un_endpoint_devuelve_503_servicio_no_dis
 
     # Assert
     _assert_cuerpo_de_error(respuesta, 503, "SERVICIO_NO_DISPONIBLE")
-    _assert_cuerpo_de_error(salud, 503, "SERVICIO_NO_DISPONIBLE")
+    assert salud.status_code == 503
+    assert salud.json() == {
+        "estado": "NO_DISPONIBLE",
+        "componentes": [{"nombre": "baseDeDatos", "estado": "NO_DISPONIBLE"}],
+    }
+
+
+# ---------------------------------------------------------------------------
+# H2 — /health anónimo con el cuerpo común {estado, componentes}
+# ---------------------------------------------------------------------------
+
+async def test_health_sin_token_y_sin_broker_configurado_responde_200_con_la_base(cliente):
+    # Arrange — en el host el broker está apagado (RABBITMQ_URL vacío): no hay de qué depender
+    app.dependency_overrides[url_del_broker] = lambda: ""
+    del cliente.headers["Authorization"]
+
+    # Act
+    respuesta = await cliente.get("/health")
+
+    # Assert
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {
+        "estado": "DISPONIBLE",
+        "componentes": [{"nombre": "baseDeDatos", "estado": "DISPONIBLE"}],
+    }
+
+
+async def test_health_con_el_broker_inalcanzable_responde_503_y_dice_cual_falla(cliente):
+    # Arrange — un broker real que no responde (puerto cerrado), no un doble
+    app.dependency_overrides[url_del_broker] = lambda: "amqp://guest:guest@127.0.0.1:1/"
+
+    # Act
+    respuesta = await cliente.get("/health")
+
+    # Assert
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {
+        "estado": "NO_DISPONIBLE",
+        "componentes": [
+            {"nombre": "baseDeDatos", "estado": "DISPONIBLE"},
+            {"nombre": "broker", "estado": "NO_DISPONIBLE"},
+        ],
+    }
 
 
 async def test_una_excepcion_no_controlada_devuelve_500_con_mensaje_fijo_y_sin_detalles():
