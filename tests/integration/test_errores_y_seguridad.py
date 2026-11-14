@@ -97,7 +97,7 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
         (
             "POST",
             "/calendarios",
-            {"json": {**cuerpo_calendario("123"), "fecha_inicio": "mañana"}},
+            {"json": {**cuerpo_calendario("123"), "fechaInicio": "mañana"}},
             400,
             "SOLICITUD_INVALIDA",
         ),
@@ -125,31 +125,31 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
         (
             "POST",
             "/calendarios",
-            {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": ""}}},
+            {"json": {**cuerpo_calendario(str(uuid4())), "direccionInicial": {"direccion": ""}}},
             400,
             "VALOR_INVALIDO",
         ),
         (
             "POST",
             "/calendarios",
-            {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": largo}}},
+            {"json": {**cuerpo_calendario(str(uuid4())), "direccionInicial": {"direccion": largo}}},
             400,
             "DATO_FUERA_DE_RANGO",
         ),
         (
             "POST",
             "/calendarios",
-            {"json": {**cuerpo_calendario(str(uuid4())), "direccion_inicial": {"direccion": "a\u0000b"}}},
+            {"json": {**cuerpo_calendario(str(uuid4())), "direccionInicial": {"direccion": "a\u0000b"}}},
             400,
             "DATO_FUERA_DE_RANGO",
         ),
         ("PATCH", f"/calendarios/{calendario_id}/entregas/no-fecha/direccion",
-         {"json": {"nueva_direccion": DIRECCION_TRABAJO}}, 400, "SOLICITUD_INVALIDA"),
+         {"json": {"nuevaDireccion": DIRECCION_TRABAJO}}, 400, "SOLICITUD_INVALIDA"),
         ("PATCH", f"{entrega}/direccion", {"json": {}}, 400, "SOLICITUD_INVALIDA"),
-        ("PATCH", f"{entrega}/direccion", {"json": {"nueva_direccion": {"direccion": " "}}},
+        ("PATCH", f"{entrega}/direccion", {"json": {"nuevaDireccion": {"direccion": " "}}},
          400, "VALOR_INVALIDO"),
         ("PATCH", f"{entrega}/sin-entrega", {"json": {"motivo": 123}}, 400, "SOLICITUD_INVALIDA"),
-        ("PATCH", f"{entrega}/direccion-habitual", {"json": {"nombre_direccion": None}},
+        ("PATCH", f"{entrega}/direccion-habitual", {"json": {"nombreDireccion": None}},
          400, "SOLICITUD_INVALIDA"),
         ("POST", f"/calendarios/{calendario_id}/direcciones", {"json": {"nombre": "casa"}},
          400, "SOLICITUD_INVALIDA"),
@@ -201,7 +201,7 @@ async def test_un_valor_que_la_base_rechaza_devuelve_400_y_no_un_200_falso(clien
     cliente no recibe un 200 de algo que nunca se guardó."""
     # Arrange
     paciente_id = str(uuid4())
-    cuerpo = {**cuerpo_calendario(paciente_id), "direccion_inicial": {"direccion": "x" * 600}}
+    cuerpo = {**cuerpo_calendario(paciente_id), "direccionInicial": {"direccion": "x" * 600}}
 
     # Act
     respuesta = await cliente.post("/calendarios", json=cuerpo)
@@ -424,9 +424,9 @@ def _peticiones_sobre_un_calendario(calendario_id: str) -> list[tuple[str, str, 
         ("GET", base, {}),
         ("GET", f"{base}/entregas", {}),
         ("GET", f"{base}/direcciones", {}),
-        ("PATCH", f"{base}/entregas/2099-01-05/direccion", {"json": {"nueva_direccion": DIRECCION_TRABAJO}}),
+        ("PATCH", f"{base}/entregas/2099-01-05/direccion", {"json": {"nuevaDireccion": DIRECCION_TRABAJO}}),
         ("PATCH", f"{base}/entregas/2099-01-05/sin-entrega", {"json": {}}),
-        ("PATCH", f"{base}/entregas/2099-01-05/direccion-habitual", {"json": {"nombre_direccion": "trabajo"}}),
+        ("PATCH", f"{base}/entregas/2099-01-05/direccion-habitual", {"json": {"nombreDireccion": "trabajo"}}),
         ("POST", f"{base}/direcciones", {"json": {"nombre": "gimnasio", "direccion": DIRECCION_TRABAJO}}),
     ]
 
@@ -456,7 +456,7 @@ async def test_un_paciente_sobre_el_calendario_de_otro_devuelve_403_y_no_lo_modi
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
     assert entrega_del(calendario, "2099-01-05")["estado"] == "PROGRAMADA"
     assert entrega_del(calendario, "2099-01-05")["direccion"] == "Av. Banzer 123"
-    assert [d["nombre"] for d in calendario["direcciones_habituales"]] == ["trabajo"]
+    assert [d["nombre"] for d in calendario["direccionesHabituales"]] == ["trabajo"]
 
 
 async def test_un_paciente_que_pide_el_calendario_de_otro_paciente_devuelve_403(cliente):
@@ -503,12 +503,12 @@ async def test_un_paciente_sobre_su_propio_calendario_lee_y_modifica_con_exito(c
     sin_entrega = await cliente.patch(f"{base}/entregas/2099-01-05/sin-entrega", json={}, headers=propio)
     cambio = await cliente.patch(
         f"{base}/entregas/2099-01-06/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
         headers=propio,
     )
     habitual = await cliente.patch(
         f"{base}/entregas/2099-01-07/direccion-habitual",
-        json={"nombre_direccion": "trabajo"},
+        json={"nombreDireccion": "trabajo"},
         headers=propio,
     )
 

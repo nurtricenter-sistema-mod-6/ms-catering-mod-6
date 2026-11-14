@@ -72,7 +72,7 @@ async def test_cambiar_direccion_en_calendario_inexistente_devuelve_400(cliente)
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{uuid4()}/entregas/2099-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -120,7 +120,7 @@ async def test_cambiar_direccion_de_un_dia_sin_entrega_devuelve_409_y_no_la_camb
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -139,7 +139,7 @@ async def test_modificar_un_calendario_cancelado_devuelve_409_y_no_lo_altera(cli
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -193,7 +193,7 @@ async def test_cambiar_direccion_sin_dos_dias_de_anticipacion_devuelve_400(clien
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2020-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -228,7 +228,7 @@ async def test_cambiar_direccion_de_una_fecha_fuera_del_calendario_devuelve_400(
     # Act — el calendario termina el 2099-01-15
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-02-01/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -240,7 +240,7 @@ async def test_crear_calendario_sin_paciente_id_devuelve_400_solicitud_invalida(
     """Este 400 no lo produce el dominio, sino la validación de Pydantic."""
     # Arrange
     cuerpo = cuerpo_calendario(str(uuid4()))
-    del cuerpo["paciente_id"]
+    del cuerpo["pacienteId"]
 
     # Act
     respuesta = await cliente.post("/calendarios", json=cuerpo)
@@ -329,7 +329,7 @@ async def test_asignar_una_direccion_habitual_inexistente_devuelve_400_y_no_camb
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion-habitual",
-        json={"nombre_direccion": "gimnasio"},
+        json={"nombreDireccion": "gimnasio"},
     )
 
     # Assert
@@ -343,7 +343,7 @@ async def test_crear_calendario_con_direccion_vacia_devuelve_400_y_no_lo_guarda(
     """`DireccionEntrega` lanza `ValueError`: el pipeline lo traduce a 400."""
     # Arrange
     paciente_id = str(uuid4())
-    cuerpo = {**cuerpo_calendario(paciente_id), "direccion_inicial": {"direccion": "   "}}
+    cuerpo = {**cuerpo_calendario(paciente_id), "direccionInicial": {"direccion": "   "}}
 
     # Act
     respuesta = await cliente.post("/calendarios", json=cuerpo)

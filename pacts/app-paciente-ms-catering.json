@@ -43,10 +43,10 @@
       "response": {
         "body": {
           "content": {
-            "direcciones_habituales": [
+            "direccionesHabituales": [
               {
                 "direccion": "Calle Libertad 456",
-                "es_principal": true,
+                "esPrincipal": true,
                 "id": null,
                 "nombre": "trabajo",
                 "referencia": "Oficina 3B",
@@ -56,29 +56,29 @@
             "entregas": [
               {
                 "direccion": "Av. Banzer 123",
-                "direccion_pendiente": false,
+                "direccionPendiente": false,
                 "estado": "PROGRAMADA",
                 "fecha": "2099-01-01",
                 "id": null,
                 "referencia": "Portón verde",
-                "tiene_etiqueta": false,
+                "tieneEtiqueta": false,
                 "zona": "Equipetrol"
               }
             ],
             "estado": "ACTIVO",
-            "fecha_fin": "2099-01-15",
-            "fecha_inicio": "2099-01-01",
+            "fechaFin": "2099-01-15",
+            "fechaInicio": "2099-01-01",
             "id": "44444444-4444-4444-8444-444444444444",
-            "paciente_id": "55555555-5555-4555-8555-555555555555",
-            "plan_nutricional_id": "66666666-6666-4666-8666-666666666666",
-            "total_dias": 15
+            "pacienteId": "55555555-5555-4555-8555-555555555555",
+            "planNutricionalId": "66666666-6666-4666-8666-666666666666",
+            "totalDias": 15
           },
           "contentType": "application/json",
           "encoded": false
         },
         "generators": {
           "body": {
-            "$.direcciones_habituales[*].id": {
+            "$.direccionesHabituales[*].id": {
               "type": "Uuid"
             },
             "$.entregas[*].id": {
@@ -93,7 +93,7 @@
         },
         "matchingRules": {
           "body": {
-            "$.direcciones_habituales": {
+            "$.direccionesHabituales": {
               "combine": "AND",
               "matchers": [
                 {
@@ -101,7 +101,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].direccion": {
+            "$.direccionesHabituales[*].direccion": {
               "combine": "AND",
               "matchers": [
                 {
@@ -109,7 +109,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].es_principal": {
+            "$.direccionesHabituales[*].esPrincipal": {
               "combine": "AND",
               "matchers": [
                 {
@@ -117,7 +117,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].id": {
+            "$.direccionesHabituales[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -126,7 +126,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].nombre": {
+            "$.direccionesHabituales[*].nombre": {
               "combine": "AND",
               "matchers": [
                 {
@@ -134,7 +134,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].referencia": {
+            "$.direccionesHabituales[*].referencia": {
               "combine": "AND",
               "matchers": [
                 {
@@ -142,7 +142,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].zona": {
+            "$.direccionesHabituales[*].zona": {
               "combine": "AND",
               "matchers": [
                 {
@@ -167,7 +167,7 @@
                 }
               ]
             },
-            "$.entregas[*].direccion_pendiente": {
+            "$.entregas[*].direccionPendiente": {
               "combine": "AND",
               "matchers": [
                 {
@@ -210,7 +210,7 @@
                 }
               ]
             },
-            "$.entregas[*].tiene_etiqueta": {
+            "$.entregas[*].tieneEtiqueta": {
               "combine": "AND",
               "matchers": [
                 {
@@ -235,7 +235,7 @@
                 }
               ]
             },
-            "$.fecha_fin": {
+            "$.fechaFin": {
               "combine": "AND",
               "matchers": [
                 {
@@ -244,7 +244,7 @@
                 }
               ]
             },
-            "$.fecha_inicio": {
+            "$.fechaInicio": {
               "combine": "AND",
               "matchers": [
                 {
@@ -262,7 +262,7 @@
                 }
               ]
             },
-            "$.paciente_id": {
+            "$.pacienteId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -271,7 +271,7 @@
                 }
               ]
             },
-            "$.plan_nutricional_id": {
+            "$.planNutricionalId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -280,7 +280,7 @@
                 }
               ]
             },
-            "$.total_dias": {
+            "$.totalDias": {
               "combine": "AND",
               "matchers": [
                 {
@@ -334,10 +334,10 @@
       "response": {
         "body": {
           "content": {
-            "direcciones_habituales": [
+            "direccionesHabituales": [
               {
                 "direccion": "Calle Libertad 456",
-                "es_principal": true,
+                "esPrincipal": true,
                 "id": null,
                 "nombre": "trabajo",
                 "referencia": "Oficina 3B",
@@ -347,29 +347,29 @@
             "entregas": [
               {
                 "direccion": "Av. Banzer 123",
-                "direccion_pendiente": false,
+                "direccionPendiente": false,
                 "estado": "PROGRAMADA",
                 "fecha": "2099-01-01",
                 "id": null,
                 "referencia": "Portón verde",
-                "tiene_etiqueta": false,
+                "tieneEtiqueta": false,
                 "zona": "Equipetrol"
               }
             ],
             "estado": "ACTIVO",
-            "fecha_fin": "2099-01-15",
-            "fecha_inicio": "2099-01-01",
+            "fechaFin": "2099-01-15",
+            "fechaInicio": "2099-01-01",
             "id": "44444444-4444-4444-8444-444444444444",
-            "paciente_id": "55555555-5555-4555-8555-555555555555",
-            "plan_nutricional_id": "66666666-6666-4666-8666-666666666666",
-            "total_dias": 15
+            "pacienteId": "55555555-5555-4555-8555-555555555555",
+            "planNutricionalId": "66666666-6666-4666-8666-666666666666",
+            "totalDias": 15
           },
           "contentType": "application/json",
           "encoded": false
         },
         "generators": {
           "body": {
-            "$.direcciones_habituales[*].id": {
+            "$.direccionesHabituales[*].id": {
               "type": "Uuid"
             },
             "$.entregas[*].id": {
@@ -384,7 +384,7 @@
         },
         "matchingRules": {
           "body": {
-            "$.direcciones_habituales": {
+            "$.direccionesHabituales": {
               "combine": "AND",
               "matchers": [
                 {
@@ -392,7 +392,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].direccion": {
+            "$.direccionesHabituales[*].direccion": {
               "combine": "AND",
               "matchers": [
                 {
@@ -400,7 +400,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].es_principal": {
+            "$.direccionesHabituales[*].esPrincipal": {
               "combine": "AND",
               "matchers": [
                 {
@@ -408,7 +408,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].id": {
+            "$.direccionesHabituales[*].id": {
               "combine": "AND",
               "matchers": [
                 {
@@ -417,7 +417,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].nombre": {
+            "$.direccionesHabituales[*].nombre": {
               "combine": "AND",
               "matchers": [
                 {
@@ -425,7 +425,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].referencia": {
+            "$.direccionesHabituales[*].referencia": {
               "combine": "AND",
               "matchers": [
                 {
@@ -433,7 +433,7 @@
                 }
               ]
             },
-            "$.direcciones_habituales[*].zona": {
+            "$.direccionesHabituales[*].zona": {
               "combine": "AND",
               "matchers": [
                 {
@@ -458,7 +458,7 @@
                 }
               ]
             },
-            "$.entregas[*].direccion_pendiente": {
+            "$.entregas[*].direccionPendiente": {
               "combine": "AND",
               "matchers": [
                 {
@@ -501,7 +501,7 @@
                 }
               ]
             },
-            "$.entregas[*].tiene_etiqueta": {
+            "$.entregas[*].tieneEtiqueta": {
               "combine": "AND",
               "matchers": [
                 {
@@ -526,7 +526,7 @@
                 }
               ]
             },
-            "$.fecha_fin": {
+            "$.fechaFin": {
               "combine": "AND",
               "matchers": [
                 {
@@ -535,7 +535,7 @@
                 }
               ]
             },
-            "$.fecha_inicio": {
+            "$.fechaInicio": {
               "combine": "AND",
               "matchers": [
                 {
@@ -553,7 +553,7 @@
                 }
               ]
             },
-            "$.paciente_id": {
+            "$.pacienteId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -562,7 +562,7 @@
                 }
               ]
             },
-            "$.plan_nutricional_id": {
+            "$.planNutricionalId": {
               "combine": "AND",
               "matchers": [
                 {
@@ -571,7 +571,7 @@
                 }
               ]
             },
-            "$.total_dias": {
+            "$.totalDias": {
               "combine": "AND",
               "matchers": [
                 {

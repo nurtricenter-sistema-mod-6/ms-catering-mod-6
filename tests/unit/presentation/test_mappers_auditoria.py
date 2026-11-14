@@ -60,9 +60,9 @@ def test_calendario_se_devuelve_con_sus_fechas_de_auditoria_en_menos_cuatro():
     cuerpo = calendario_to_response(calendario).model_dump(mode="json")
 
     # Assert
-    assert cuerpo["fecha_creacion"] == "2026-03-01T09:30:00-04:00"
-    assert cuerpo["fecha_modificacion"] == "2026-03-01T23:15:00-04:00"
-    assert cuerpo["contrato_id"] == str(calendario.contrato_id)
+    assert cuerpo["fechaCreacion"] == "2026-03-01T09:30:00-04:00"
+    assert cuerpo["fechaModificacion"] == "2026-03-01T23:15:00-04:00"
+    assert cuerpo["contratoId"] == str(calendario.contrato_id)
 
 
 def test_entrega_y_direccion_habitual_se_devuelven_con_sus_fechas_de_auditoria():
@@ -74,9 +74,9 @@ def test_entrega_y_direccion_habitual_se_devuelven_con_sus_fechas_de_auditoria()
     habitual = direccion_habitual_to_response(calendario.direcciones_habituales[0]).model_dump(mode="json")
 
     # Assert
-    assert entrega["fecha_creacion"] == "2026-03-01T09:30:00-04:00"
-    assert entrega["fecha_modificacion"] == "2026-03-01T23:15:00-04:00"
-    assert habitual["fecha_creacion"] == "2026-03-01T09:30:00-04:00"
+    assert entrega["fechaCreacion"] == "2026-03-01T09:30:00-04:00"
+    assert entrega["fechaModificacion"] == "2026-03-01T23:15:00-04:00"
+    assert habitual["fechaCreacion"] == "2026-03-01T09:30:00-04:00"
 
 
 def test_un_calendario_aun_no_persistido_devuelve_las_fechas_en_null(construir_calendario):
@@ -87,5 +87,5 @@ def test_un_calendario_aun_no_persistido_devuelve_las_fechas_en_null(construir_c
     cuerpo = calendario_to_response(calendario).model_dump(mode="json")
 
     # Assert
-    assert cuerpo["fecha_creacion"] is None
-    assert cuerpo["entregas"][0]["fecha_modificacion"] is None
+    assert cuerpo["fechaCreacion"] is None
+    assert cuerpo["entregas"][0]["fechaModificacion"] is None

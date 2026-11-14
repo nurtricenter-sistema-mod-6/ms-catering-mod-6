@@ -41,12 +41,12 @@ def calendario_esperado(calendario_id: str, paciente_id: str) -> dict:
     """Forma de `CalendarioResponse` que la app necesita para pintar el calendario."""
     return {
         "id": match.uuid(calendario_id),
-        "paciente_id": match.uuid(paciente_id),
-        "fecha_inicio": match.date("2099-01-01", "%Y-%m-%d"),
-        "fecha_fin": match.date("2099-01-15", "%Y-%m-%d"),
+        "pacienteId": match.uuid(paciente_id),
+        "fechaInicio": match.date("2099-01-01", "%Y-%m-%d"),
+        "fechaFin": match.date("2099-01-15", "%Y-%m-%d"),
         "estado": match.regex("ACTIVO", regex=ESTADO_CALENDARIO),
-        "total_dias": match.integer(15),
-        "plan_nutricional_id": match.uuid(PLAN_ID),
+        "totalDias": match.integer(15),
+        "planNutricionalId": match.uuid(PLAN_ID),
         "entregas": match.each_like(
             {
                 "id": match.uuid(),
@@ -55,20 +55,20 @@ def calendario_esperado(calendario_id: str, paciente_id: str) -> dict:
                 "direccion": match.string("Av. Banzer 123"),
                 "referencia": match.string("Portón verde"),
                 "zona": match.string("Equipetrol"),
-                "tiene_etiqueta": match.boolean(False),
+                "tieneEtiqueta": match.boolean(False),
                 # INC-3 opción A: la app pide la dirección al paciente si está pendiente.
-                "direccion_pendiente": match.boolean(False),
+                "direccionPendiente": match.boolean(False),
             },
             min=1,
         ),
-        "direcciones_habituales": match.each_like(
+        "direccionesHabituales": match.each_like(
             {
                 "id": match.uuid(),
                 "nombre": match.string("trabajo"),
                 "direccion": match.string("Calle Libertad 456"),
                 "referencia": match.string("Oficina 3B"),
                 "zona": match.string("Centro"),
-                "es_principal": match.boolean(True),
+                "esPrincipal": match.boolean(True),
             }
         ),
     }
@@ -125,7 +125,7 @@ async def test_obtener_calendario_de_un_paciente_devuelve_su_calendario_activo(p
         calendario = await ClienteCalendarios(servidor.url, TOKEN_DE_EJEMPLO).obtener_calendario_paciente(UUID(PACIENTE_ID))
 
     # Assert
-    assert calendario["paciente_id"] == PACIENTE_ID
+    assert calendario["pacienteId"] == PACIENTE_ID
 
 
 async def test_obtener_calendario_inexistente_lanza_calendario_no_encontrado(pact):

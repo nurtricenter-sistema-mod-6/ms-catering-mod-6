@@ -41,10 +41,10 @@ async def test_crear_calendario_devuelve_las_fechas_de_auditoria_en_menos_cuatro
     # Assert
     assert respuesta.status_code == 200
     cuerpo = respuesta.json()
-    assert cuerpo["fecha_creacion"] == "2026-03-01T09:00:00-04:00"
-    assert cuerpo["fecha_modificacion"] == "2026-03-01T09:00:00-04:00"
-    assert cuerpo["entregas"][0]["fecha_creacion"] == "2026-03-01T09:00:00-04:00"
-    assert cuerpo["contrato_id"] is None
+    assert cuerpo["fechaCreacion"] == "2026-03-01T09:00:00-04:00"
+    assert cuerpo["fechaModificacion"] == "2026-03-01T09:00:00-04:00"
+    assert cuerpo["entregas"][0]["fechaCreacion"] == "2026-03-01T09:00:00-04:00"
+    assert cuerpo["contratoId"] is None
 
 
 async def test_cambiar_la_direccion_de_un_dia_mueve_la_modificacion_de_la_entrega_y_del_calendario(
@@ -57,7 +57,7 @@ async def test_cambiar_la_direccion_de_un_dia_mueve_la_modificacion_de_la_entreg
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{creado['id']}/entregas/2099-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -66,10 +66,10 @@ async def test_cambiar_la_direccion_de_un_dia_mueve_la_modificacion_de_la_entreg
     entregas = (await cliente.get(f"/calendarios/{creado['id']}/entregas")).json()
     cambiada = next(e for e in entregas if e["fecha"] == "2099-01-05")
     intacta = next(e for e in entregas if e["fecha"] == "2099-01-06")
-    assert calendario["fecha_creacion"] == "2026-03-01T09:00:00-04:00"
-    assert calendario["fecha_modificacion"] == "2026-03-02T18:45:00-04:00"
-    assert cambiada["fecha_modificacion"] == "2026-03-02T18:45:00-04:00"
-    assert intacta["fecha_modificacion"] == "2026-03-01T09:00:00-04:00"
+    assert calendario["fechaCreacion"] == "2026-03-01T09:00:00-04:00"
+    assert calendario["fechaModificacion"] == "2026-03-02T18:45:00-04:00"
+    assert cambiada["fechaModificacion"] == "2026-03-02T18:45:00-04:00"
+    assert intacta["fechaModificacion"] == "2026-03-01T09:00:00-04:00"
 
 
 async def test_registrar_una_direccion_habitual_la_devuelve_con_sus_fechas(cliente, reloj_auditoria):
@@ -84,4 +84,4 @@ async def test_registrar_una_direccion_habitual_la_devuelve_con_sus_fechas(clien
 
     # Assert
     [habitual] = (await cliente.get(f"/calendarios/{creado['id']}/direcciones")).json()
-    assert habitual["fecha_creacion"] == "2026-03-01T09:00:00-04:00"
+    assert habitual["fechaCreacion"] == "2026-03-01T09:00:00-04:00"

@@ -44,7 +44,7 @@ async def test_cambiar_la_direccion_de_un_dia_responde_el_calendario_actualizado
     # Act
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-05/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
 
     # Assert
@@ -78,12 +78,12 @@ async def test_registrar_y_asignar_una_direccion_habitual_responden_el_calendari
     registrado = await _assert_igual_a_su_get(cliente, registro, calendario_id)
     asignacion = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-06/direccion-habitual",
-        json={"nombre_direccion": "trabajo"},
+        json={"nombreDireccion": "trabajo"},
     )
 
     # Assert
     asignado = await _assert_igual_a_su_get(cliente, asignacion, calendario_id)
-    assert [d["nombre"] for d in registrado["direcciones_habituales"]] == ["trabajo"]
+    assert [d["nombre"] for d in registrado["direccionesHabituales"]] == ["trabajo"]
     assert entrega_del(asignado, "2099-01-06")["direccion"] == DIRECCION_TRABAJO["direccion"]
 
 
@@ -97,3 +97,53 @@ async def test_cancelar_un_calendario_responde_el_calendario_cancelado(cliente):
     # Assert
     cuerpo = await _assert_igual_a_su_get(cliente, respuesta, calendario_id)
     assert cuerpo["estado"] == "CANCELADO"
+
+
+# ---------------------------------------------------------------------------
+# A5 (S27): los nombres JSON en HTTP son camelCase; los eventos siguen M7
+# ---------------------------------------------------------------------------
+
+def _claves(valor) -> set[str]:
+    if isinstance(valor, dict):
+        return set(valor) | {c for v in valor.values() for c in _claves(v)}
+    if isinstance(valor, list):
+        return {c for v in valor for c in _claves(v)}
+    return set()
+
+
+async def test_el_calendario_se_devuelve_con_nombres_en_camel_case(cliente):
+    # Arrange
+    calendario_id = (await _crear(cliente))["id"]
+    await cliente.post(
+        f"/calendarios/{calendario_id}/direcciones",
+        json={"nombre": "trabajo", "direccion": DIRECCION_TRABAJO},
+    )
+
+    # Act
+    cuerpo = (await cliente.get(f"/calendarios/{calendario_id}")).json()
+
+    # Assert
+    assert not [clave for clave in _claves(cuerpo) if "_" in clave]
+    assert {"pacienteId", "totalDias", "direccionesHabituales", "fechaCreacion"} <= set(cuerpo)
+    assert {"tieneEtiqueta", "direccionPendiente"} <= set(cuerpo["entregas"][0])
+    assert "esPrincipal" in cuerpo["direccionesHabituales"][0]
+
+
+async def test_un_cuerpo_con_nombres_en_snake_case_ya_no_se_acepta(cliente):
+    # Arrange
+    cuerpo = {
+        "paciente_id": str(uuid4()),
+        "fecha_inicio": "2099-01-01",
+        "fecha_fin": "2099-01-15",
+        "direccion_inicial": DIRECCION_TRABAJO,
+    }
+
+    # Act
+    respuesta = await cliente.post("/calendarios", json=cuerpo)
+
+    # Assert
+    assert respuesta.status_code == 400
+    assert respuesta.json() == {
+        "codigo": "SOLICITUD_INVALIDA",
+        "mensaje": "El campo 'pacienteId' no tiene un valor válido.",
+    }

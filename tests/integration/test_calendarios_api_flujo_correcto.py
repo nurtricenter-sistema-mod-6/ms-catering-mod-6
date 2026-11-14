@@ -45,11 +45,11 @@ def cuerpo_calendario(
 ) -> dict:
     """Cuerpo válido de `POST /calendarios`."""
     return {
-        "paciente_id": paciente_id,
-        "fecha_inicio": fecha_inicio,
-        "fecha_fin": fecha_fin,
-        "direccion_inicial": DIRECCION_INICIAL,
-        "plan_nutricional_id": plan_nutricional_id,
+        "pacienteId": paciente_id,
+        "fechaInicio": fecha_inicio,
+        "fechaFin": fecha_fin,
+        "direccionInicial": DIRECCION_INICIAL,
+        "planNutricionalId": plan_nutricional_id,
     }
 
 
@@ -76,13 +76,13 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
     assert respuesta.status_code == 200
     calendario = respuesta.json()
     calendario_id = calendario["id"]
-    assert calendario["paciente_id"] == paciente_id
-    assert calendario["plan_nutricional_id"] == plan_id
+    assert calendario["pacienteId"] == paciente_id
+    assert calendario["planNutricionalId"] == plan_id
     assert calendario["estado"] == "ACTIVO"
-    assert calendario["total_dias"] == 15
+    assert calendario["totalDias"] == 15
     assert len(calendario["entregas"]) == 15
     assert {e["estado"] for e in calendario["entregas"]} == {"PROGRAMADA"}
-    assert calendario["direcciones_habituales"] == []
+    assert calendario["direccionesHabituales"] == []
 
     # Act / Assert — 2. Releerlo: las 15 entregas vuelven de la base
     respuesta = await cliente.get(f"/calendarios/{calendario_id}")
@@ -94,12 +94,12 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
     assert primera["direccion"] == "Av. Banzer 123"
     assert primera["referencia"] == "Portón verde"
     assert primera["zona"] == "Equipetrol"
-    assert primera["tiene_etiqueta"] is False
+    assert primera["tieneEtiqueta"] is False
 
     # Act / Assert — 3. Cambiar la dirección de un día (HU-26)
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-03/direccion",
-        json={"nueva_direccion": DIRECCION_TRABAJO},
+        json={"nuevaDireccion": DIRECCION_TRABAJO},
     )
     assert respuesta.status_code == 200
 
@@ -113,19 +113,19 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
     # Act / Assert — 4. Registrar una dirección habitual (HU-30)
     respuesta = await cliente.post(
         f"/calendarios/{calendario_id}/direcciones",
-        json={"nombre": "trabajo", "direccion": DIRECCION_TRABAJO, "es_principal": True},
+        json={"nombre": "trabajo", "direccion": DIRECCION_TRABAJO, "esPrincipal": True},
     )
     assert respuesta.status_code == 200
 
     direcciones = (await cliente.get(f"/calendarios/{calendario_id}/direcciones")).json()
     assert len(direcciones) == 1
     assert direcciones[0]["nombre"] == "trabajo"
-    assert direcciones[0]["es_principal"] is True
+    assert direcciones[0]["esPrincipal"] is True
 
     # Act / Assert — 5. Asignar esa dirección habitual a otro día (HU-30)
     respuesta = await cliente.patch(
         f"/calendarios/{calendario_id}/entregas/2099-01-06/direccion-habitual",
-        json={"nombre_direccion": "trabajo"},
+        json={"nombreDireccion": "trabajo"},
     )
     assert respuesta.status_code == 200
 
@@ -158,7 +158,7 @@ async def test_ciclo_de_vida_completo_de_un_calendario_persiste_en_la_base(clien
     otras = {e["estado"] for e in calendario["entregas"] if e["fecha"] != "2099-01-10"}
     assert otras == {"CANCELADA"}
     # Y la dirección habitual sigue registrada.
-    assert len(calendario["direcciones_habituales"]) == 1
+    assert len(calendario["direccionesHabituales"]) == 1
 
 
 async def test_crear_calendario_de_treinta_dias_genera_una_entrega_por_dia(cliente):
@@ -171,7 +171,7 @@ async def test_crear_calendario_de_treinta_dias_genera_una_entrega_por_dia(clien
 
     # Assert
     assert respuesta.status_code == 200
-    assert respuesta.json()["total_dias"] == 30
+    assert respuesta.json()["totalDias"] == 30
     assert respuesta.json()["entregas"][0]["fecha"] == "2099-03-01"
     assert respuesta.json()["entregas"][-1]["fecha"] == "2099-03-30"
 
@@ -179,14 +179,14 @@ async def test_crear_calendario_de_treinta_dias_genera_una_entrega_por_dia(clien
 async def test_crear_calendario_sin_plan_nutricional_lo_guarda_con_plan_nulo(cliente):
     # Arrange
     cuerpo = cuerpo_calendario(str(uuid4()))
-    del cuerpo["plan_nutricional_id"]
+    del cuerpo["planNutricionalId"]
 
     # Act
     calendario_id = (await cliente.post("/calendarios", json=cuerpo)).json()["id"]
 
     # Assert
     calendario = (await cliente.get(f"/calendarios/{calendario_id}")).json()
-    assert calendario["plan_nutricional_id"] is None
+    assert calendario["planNutricionalId"] is None
 
 
 async def test_listar_calendarios_activos_devuelve_solo_los_activos(cliente):
@@ -261,7 +261,7 @@ async def test_verificar_modificacion_con_anticipacion_suficiente_permite_modifi
 
     # Assert
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"puede_modificar": True, "dias_faltantes": 0}
+    assert respuesta.json() == {"puedeModificar": True, "diasFaltantes": 0}
 
 
 async def test_verificar_modificacion_con_un_dia_de_anticipacion_informa_lo_que_falta(cliente):
@@ -273,7 +273,7 @@ async def test_verificar_modificacion_con_un_dia_de_anticipacion_informa_lo_que_
 
     # Assert
     assert respuesta.status_code == 200
-    assert respuesta.json() == {"puede_modificar": False, "dias_faltantes": 1}
+    assert respuesta.json() == {"puedeModificar": False, "diasFaltantes": 1}
 
 
 async def test_obtener_calendario_de_un_paciente_ignora_sus_calendarios_cancelados(cliente):

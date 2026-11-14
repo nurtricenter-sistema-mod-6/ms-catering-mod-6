@@ -154,7 +154,7 @@ def test_el_mapeo_no_expone_los_dias_sin_entrega_ni_las_coordenadas(construir_ca
     campos_entrega = set(calendario_to_response(calendario).entregas[0].model_dump())
 
     # Assert
-    assert "dias_sin_entrega" not in campos
+    assert "diasSinEntrega" not in campos
     assert {"latitud", "longitud"}.isdisjoint(campos_entrega)
 
 
