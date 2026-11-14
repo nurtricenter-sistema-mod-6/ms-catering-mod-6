@@ -16,14 +16,11 @@ repositorio aunque no haya Docker levantado.
 """
 
 import ast
-import json
 import re
 from pathlib import Path
 
 CARPETA_INTEGRACION = Path(__file__).resolve().parent
-RAIZ = CARPETA_INTEGRACION.parents[1]
 CONFTEST = CARPETA_INTEGRACION / "conftest.py"
-COLECCION_POSTMAN = RAIZ / "postman" / "ms-catering.postman_collection.json"
 
 
 def archivos_de_test() -> list[Path]:
@@ -297,54 +294,9 @@ def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
     )
 
 
+
 # ---------------------------------------------------------------------------
-# Regla 4 — la colección de Postman acompaña a los tests
+# Regla 4 (retirada en P8d, decisión del usuario L59): la colección propia del servicio se
+# eliminó en el commit 41b6971; el flujo de catering lo prueba la colección del sistema
+# `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
 # ---------------------------------------------------------------------------
-
-def test_la_coleccion_de_postman_existe_y_es_json_valido():
-    # Act / Assert
-    assert COLECCION_POSTMAN.is_file(), f"Falta {COLECCION_POSTMAN}"
-    json.loads(COLECCION_POSTMAN.read_text(encoding="utf-8"))
-
-
-def test_la_coleccion_de_postman_cubre_el_flujo_correcto_y_el_incorrecto():
-    """El enunciado del taller exige ambos flujos; esto impide que uno se pierda
-    en una edición posterior."""
-    # Arrange
-    coleccion = json.loads(COLECCION_POSTMAN.read_text(encoding="utf-8"))
-
-    # Act
-    carpetas = [item["name"] for item in coleccion["item"]]
-
-    # Assert
-    assert any("correcto" in nombre.lower() for nombre in carpetas), carpetas
-    assert any("incorrecto" in nombre.lower() for nombre in carpetas), carpetas
-
-
-def test_todas_las_peticiones_de_postman_tienen_aserciones():
-    """Una petición sin `pm.test` no prueba nada: solo llama al endpoint."""
-    # Arrange
-    coleccion = json.loads(COLECCION_POSTMAN.read_text(encoding="utf-8"))
-
-    def peticiones_sin_aserciones(items: list[dict], ruta: str = "") -> list[str]:
-        huerfanas = []
-        for item in items:
-            nombre = f"{ruta}/{item['name']}"
-            if "item" in item:  # es una carpeta: se baja un nivel
-                huerfanas += peticiones_sin_aserciones(item["item"], nombre)
-                continue
-            scripts = [
-                linea
-                for evento in item.get("event", [])
-                if evento.get("listen") == "test"
-                for linea in evento["script"]["exec"]
-            ]
-            if not any("pm.test" in linea for linea in scripts):
-                huerfanas.append(nombre)
-        return huerfanas
-
-    # Act
-    huerfanas = peticiones_sin_aserciones(coleccion["item"])
-
-    # Assert
-    assert not huerfanas, f"Peticiones de Postman sin `pm.test`: {huerfanas}"

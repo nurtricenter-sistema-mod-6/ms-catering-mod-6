@@ -68,7 +68,7 @@ src/catering/
 
 **Inyección:** `_get_repo` del router anota el **puerto** (`CalendarioEntregaRepository`), no la implementación — hay un test que lo vigila. Depende de `get_db_session`, la hoja donde las pruebas de integración inyectan su sesión. `get_db_session` hace `commit` al salir y `rollback` ante excepción.
 
-**Errores → HTTP (S19):** `presentation/api/errores.py` responde siempre `{"codigo", "mensaje"}`. Cada `CateringDomainError` tiene su `codigo` y el status sale de una sola tabla (`STATUS_POR_CODIGO`; un código que no esté ahí es 400). Reglas de negocio y validación → **400** (no hay 422), 401 `NO_AUTENTICADO`, 403 `ACCESO_DENEGADO`, 404 `*_NO_ENCONTRADO`, 409 conflictos (`ENTREGA_NO_MODIFICABLE`, `CALENDARIO_INACTIVO`, `DIRECCION_HABITUAL_DUPLICADA`, `CALENDARIO_SOLAPADO`, `CONFLICTO_DE_DATOS`), 503 `SERVICIO_NO_DISPONIBLE` y 500 `ERROR_INTERNO` residual con mensaje fijo. `_get_repo` usa `Depends(get_db_session, scope="function")`: el commit ocurre **antes** de la respuesta, así un fallo de la base nunca llega al cliente como 201/204.
+**Errores → HTTP (S19, S27):** `presentation/api/errores.py` responde siempre `{"codigo", "mensaje"}`. Cada `CateringDomainError` tiene su `codigo` único y el status sale de una sola tabla (`STATUS_POR_CODIGO`; un código que no esté ahí es 400). Los genéricos salen del catálogo común D2.1 (`errores_genericos.py`). Reglas de negocio, validación y **recurso inexistente** → **400** (D2: el 404 queda solo para un path que no existe; no hay 422), `ID_INVALIDO` para un UUID mal formado o vacío, 401 `NO_AUTENTICADO` y 403 `ACCESO_DENEGADO` con mensaje fijo, 409 conflictos, 413/415 (`limites.py`), 503 `SERVICIO_NO_DISPONIBLE` y 500 `ERROR_INTERNO` residual. **Todo éxito es 200 con JSON** (A5): las escrituras devuelven el calendario como su GET. **HTTP en camelCase** (`ModeloEntrada`/`ModeloSalida` en `schemas.py`); los eventos siguen en snake_case (M7). `_get_repo` usa `Depends(get_db_session, scope="function")`: el commit ocurre **antes** de la respuesta, así un fallo de la base nunca llega al cliente como 200.
 
 **Seguridad (S2, S4):** `proteger` deja los claims en `request.state.usuario`. Con rol `paciente`, sin claim `paciente_id` (lo emite el gateway, INC-2) → 403, y un calendario ajeno → 403; admin y nutricionista no tienen restricción de pertenencia.
 
@@ -112,9 +112,9 @@ Antes de escribir cualquier test, carga la skill correspondiente: `testing-cater
 
 Prohibido en `tests/unit/`: doblar `AsyncSession`, simular resultados de SQLAlchemy, levantar un cliente HTTP.
 
-**Reglas duras de `tests/integration/`:** cero mocks; ningún test asume BD vacía; nada de `TRUNCATE`/`DELETE`/`DROP`; aislamiento por transacción reversible (`create_savepoint`) en la fixture `cliente`. `test_convenciones_del_entorno.py` es el guardián (14 tests) — nunca lo relajes.
+**Reglas duras de `tests/integration/`:** cero mocks; ningún test asume BD vacía; nada de `TRUNCATE`/`DELETE`/`DROP`; aislamiento por transacción reversible (`create_savepoint`) en la fixture `cliente`. `test_convenciones_del_entorno.py` es el guardián (11 tests) — nunca lo relajes.
 
-Si cambias un endpoint, actualiza también `postman/ms-catering.postman_collection.json` y, si lo consume otro servicio, el contrato Pact.
+Si cambias un endpoint, actualiza el contrato Pact si lo consume otro servicio y las peticiones de catering de `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json` (la colección propia se retiró en P8d).
 
 ## Restricciones
 

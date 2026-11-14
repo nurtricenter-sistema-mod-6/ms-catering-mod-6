@@ -225,27 +225,52 @@ El gateway aplica la misma matriz (`ms-api-gateway/MsApiGateway/matriz-roles.jso
 
 Todo error responde `{"codigo", "mensaje"}` (S19, `presentation/api/errores.py`). Ninguna entrada del cliente produce un 500.
 
+### Respuestas (S27)
+
+- Todo éxito responde **200 con cuerpo JSON** (nunca 201 ni 204). Crear, cancelar (es lógica),
+  los tres `PATCH` de una entrega y registrar una dirección habitual devuelven el calendario
+  completo, igual que `GET /calendarios/{id}`.
+- Los nombres JSON de HTTP son **camelCase** (`pacienteId`, `fechaInicio`, `direccionInicial`,
+  `nuevaDireccion`, `nombreDireccion`, `esPrincipal`, `totalDias`, `direccionesHabituales`…); un
+  cuerpo en snake_case se rechaza con 400. Los parámetros de ruta y de query no cambian
+  (`/calendarios/verificar-modificacion?fecha_entrega=…&fecha_solicitud=…`). Los eventos de
+  integración siguen en snake_case (M7).
+- `GET /health` es anónimo y responde 200 o 503 con
+  `{"estado": "DISPONIBLE"|"NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": …}, {"nombre": "broker", "estado": …}]}`
+  (H2); el componente `broker` aparece solo si `RABBITMQ_URL` está configurado.
+- Las colecciones del calendario salen ordenadas: entregas y días sin entrega por fecha,
+  direcciones habituales por fecha de creación.
+
 | Excepción / caso | HTTP | `codigo` |
 |---|---|---|
 | `AnticipacionInsuficienteError` | 400 | `ANTICIPACION_INSUFICIENTE` |
-| `FechaFueraDeRangoError` | 400 | `FECHA_FUERA_DE_RANGO` |
+| `FechaFueraDeRangoError` (fecha fuera del calendario) | 400 | `FECHA_FUERA_DE_RANGO` |
 | `DuracionInvalidaError` (I-C1) | 400 | `DURACION_INVALIDA` |
-| `FechasInvalidasError` (I-C2) | 400 | `FECHAS_INVALIDAS` |
-| Cuerpo, ruta o `ValueError` de un objeto de valor | 400 | `SOLICITUD_INVALIDA` |
-| Sin token / token inválido | 401 | `NO_AUTENTICADO` |
-| Rol insuficiente · paciente sin claim `paciente_id` · calendario ajeno | 403 | `ACCESO_DENEGADO` |
-| `CalendarioNoEncontradoError` (también en lecturas) | 404 | `CALENDARIO_NO_ENCONTRADO` |
-| `EntregaNoEncontradaError` | 404 | `ENTREGA_NO_ENCONTRADA` |
-| `DireccionHabitualNoEncontradaError` | 404 | `DIRECCION_HABITUAL_NO_ENCONTRADA` |
-| `PacienteNoEncontradoError` | 404 | `PACIENTE_NO_ENCONTRADO` |
-| Ruta inexistente / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
+| `FechasInvalidasError` (I-C2: fin anterior al inicio) | 400 | `FECHAS_INVALIDAS` |
+| `FechaFueraDelRangoAdmitidoError` (I-C2: fuera de 2000-01-01..2099-12-31) | 400 | `FECHA_FUERA_DEL_RANGO_ADMITIDO` |
+| `FechaInicioIlegibleError` (solo en `calendario.rechazado`) | 400 | `FECHA_INICIO_ILEGIBLE` |
+| `IdInvalidoError` (paciente o plan vacío) · UUID mal formado en la ruta o la query | 400 | `ID_INVALIDO` |
+| `CalendarioNoEncontradoError` · `EntregaNoEncontradaError` · `DireccionHabitualNoEncontradaError` · `PacienteNoEncontradoError` (D2: un id que no existe es 400) | 400 | `CALENDARIO_NO_ENCONTRADO` · `ENTREGA_NO_ENCONTRADA` · `DIRECCION_HABITUAL_NO_ENCONTRADA` · `PACIENTE_NO_ENCONTRADO` |
+| `PacienteSinCalendarioActivoError` (`GET /calendarios/paciente/{id}`) | 400 | `PACIENTE_SIN_CALENDARIO_ACTIVO` |
+| Cuerpo o parámetro inválido (el mensaje nombra el campo en camelCase) | 400 | `SOLICITUD_INVALIDA` |
+| `ValueError` de un objeto de valor (p. ej. dirección vacía) | 400 | `VALOR_INVALIDO` |
+| Valor que la base rechaza (texto más largo que la columna, carácter NUL) | 400 | `DATO_FUERA_DE_RANGO` |
+| Sin token / token inválido o vencido | 401 | `NO_AUTENTICADO` |
+| Rol insuficiente · varios `rol` · paciente sin claim `paciente_id` · calendario ajeno | 403 | `ACCESO_DENEGADO` |
+| Path inexistente (también con barra final) / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
 | `EntregaNoModificableError` | 409 | `ENTREGA_NO_MODIFICABLE` |
 | `CalendarioInactivoError` | 409 | `CALENDARIO_INACTIVO` |
 | `DireccionHabitualDuplicadaError` | 409 | `DIRECCION_HABITUAL_DUPLICADA` |
 | `CalendarioSolapadoError` (I-C3) | 409 | `CALENDARIO_SOLAPADO` |
 | Violación de integridad en la base | 409 | `CONFLICTO_DE_DATOS` |
+| Cuerpo mayor que 1 MiB (`MAX_TAMANO_SOLICITUD_BYTES`) / cuerpo que no es JSON | 413 / 415 | `SOLICITUD_DEMASIADO_GRANDE` / `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Base de datos inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
 | Bug real del servidor | 500 | `ERROR_INTERNO` (mensaje fijo) |
+
+Los códigos y mensajes genéricos (400, 401, 403, 404, 405, 409, 413, 415, 500, 503) son los del
+catálogo común de `REGLAS-MINIMAS.md` §2.2 (D2.1), en `presentation/api/errores_genericos.py`.
+No hay concurrencia optimista (ninguna columna de versión), así que `CONFLICTO_DE_CONCURRENCIA`
+no aplica.
 
 ---
 
@@ -424,18 +449,15 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 | Presentación (sin I/O) | 28 tests — mapper dominio→Pydantic, tabla excepción→HTTP y composición de la app |
 | Infraestructura (sin I/O) | 25 tests — gateways de pacientes, repositorio en memoria y mapeo dominio↔ORM |
 | Integración (API + BD) | 30 tests — `httpx.AsyncClient` contra la app real y PostgreSQL, **sin mocks** y sin dejar filas |
-| Entorno de pruebas | 14 tests que validan las reglas del propio entorno de integración |
+| Entorno de pruebas | 11 tests que validan las reglas del propio entorno de integración |
 | Contratos (Pact) | 5 interacciones consumer en 2 relaciones · 1 verificación de provider · 12 tests del guardián |
 | **Cobertura de la capa unitaria** | **82 %** de todo el microservicio, sin base de datos — evidencia en `htmlcov-unit/` y `coverage-unit.xml` |
 | Cobertura de la suite completa | 98 %, con PostgreSQL levantado |
 
-**Postman.** `postman/` tiene la colección equivalente (27 peticiones, 45 aserciones
-`pm.test`) para ejecutarla contra la API levantada. A diferencia de pytest, **sí escribe** en la base:
-
-```bash
-uv run fastapi dev main.py          # en otra terminal
-npx newman run postman/ms-catering.postman_collection.json -e postman/ms-catering.postman_environment.json
-```
+**Postman.** La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
+plan de adecuación). El flujo de catering contra el sistema levantado lo prueba la colección
+común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`, a
+través del gateway.
 
 **Entorno de pruebas asistido por IA.** `.claude/` incluye tres subagentes
 (`test-writer`, `integration-test-writer`, `pact-writer`) y tres skills con alcances
@@ -464,7 +486,7 @@ Ver **[tests/README.md](tests/README.md)** para el detalle completo.
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
 | Gateway Pacientes | `PacienteGatewayMock` (desarrollo) y `PacienteGatewayHttp` (adaptador real, cubierto por contrato Pact; aún no cableado en los casos de uso) |
 | Pruebas unitarias | 198 tests · `pytest` + `unittest.mock` · **82 % de cobertura**, umbral `fail_under = 80` |
-| Pruebas de integración | 30 tests sobre `/calendarios` (API + PostgreSQL reales, sin dejar datos) + colección Postman · suite completa 98 % |
+| Pruebas de integración | 84 tests sobre `/calendarios` (API + PostgreSQL reales, sin dejar datos) · suite completa 98 % |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) y este servicio → `ms-pacientes` (pact generado) |
-| Entorno de pruebas para IA | 3 subagentes + 3 skills + 2 guardianes automáticos (14 + 12 tests) |
+| Entorno de pruebas para IA | 3 subagentes + 3 skills + 2 guardianes automáticos (11 + 12 tests) |
 | Base de datos | Esquema versionado con **Alembic** (`migrations/`) · `bd-ms-catering.sql` se conserva como respaldo |

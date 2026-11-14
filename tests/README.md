@@ -214,8 +214,8 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
-| `integration/test_calendarios_api_flujo_incorrecto.py` | — | 400 / 404 / 409 con su `codigo` (S19), ausencia de escritura tras el fallo |
-| `integration/test_convenciones_del_entorno.py` | 14 | Guardián: mocks, borrados, aislamiento, naming, fechas, Postman |
+| `integration/test_calendarios_api_flujo_incorrecto.py` | — | 400 / 409 con su `codigo` (S19, S27), ausencia de escritura tras el fallo |
+| `integration/test_convenciones_del_entorno.py` | 11 | Guardián: mocks, borrados, aislamiento, naming, fechas |
 | `integration/test_calendarios_api_flujo_correcto.py` | 11 | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
 
 ### Capa de contrato — 18 tests
@@ -366,29 +366,39 @@ HTTP → router → caso de uso → repositorio SQLAlchemy → PostgreSQL → HT
 quiere demostrar, que el estado sobrevive de una petición a la siguiente.
 
 ```
-POST   /calendarios                                    → 201  15 entregas PROGRAMADAS
+POST   /calendarios                                    → 200  15 entregas PROGRAMADAS
 GET    /calendarios/{id}                               → 200
-PATCH  /calendarios/{id}/entregas/2099-01-03/direccion → 204  + GET: solo cambió ese día
-POST   /calendarios/{id}/direcciones   {trabajo}       → 204  + GET direcciones
-PATCH  /calendarios/{id}/entregas/2099-01-06/direccion-habitual → 204
-PATCH  /calendarios/{id}/entregas/2099-01-10/sin-entrega        → 204
+PATCH  /calendarios/{id}/entregas/2099-01-03/direccion → 200  + GET: solo cambió ese día
+POST   /calendarios/{id}/direcciones   {trabajo}       → 200  + GET direcciones
+PATCH  /calendarios/{id}/entregas/2099-01-06/direccion-habitual → 200
+PATCH  /calendarios/{id}/entregas/2099-01-10/sin-entrega        → 200
 GET    /calendarios/paciente/{paciente_id}             → 200
-DELETE /calendarios/{id}                               → 204  + GET: cascada correcta
+DELETE /calendarios/{id}                               → 200  + GET: cascada correcta
+```
+
+Toda escritura responde 200 con el calendario tal como lo devuelve su GET, y los
+nombres JSON van en camelCase (A5, S27): `test_respuestas_api.py` compara cada
+escritura con su GET.
+
+```
 ```
 
 **Flujo incorrecto:**
 
 | Escenario | Respuesta |
 |---|---|
-| Calendario / paciente / entregas inexistentes | 404 |
-| Modificar o cancelar un calendario inexistente | 404 `CALENDARIO_NO_ENCONTRADO` |
+| Calendario / entregas inexistentes | 400 `CALENDARIO_NO_ENCONTRADO` (D2: el 404 es solo para un path) |
+| Paciente sin calendario activo | 400 `PACIENTE_SIN_CALENDARIO_ACTIVO` |
+| Modificar o cancelar un calendario inexistente | 400 `CALENDARIO_NO_ENCONTRADO` |
 | Marcar dos veces el mismo día · cambiar un día sin entrega | 409 `ENTREGA_NO_MODIFICABLE` |
 | Modificar o re-cancelar un calendario cancelado | 409 `CALENDARIO_INACTIVO` |
 | Dirección habitual duplicada | 409 `DIRECCION_HABITUAL_DUPLICADA` |
 | Cambio sin 2 días de anticipación (HU-28) | 400 `ANTICIPACION_INSUFICIENTE` |
 | Fecha fuera del calendario | 400 `FECHA_FUERA_DE_RANGO` |
-| Sin `paciente_id` · fecha o UUID mal formados | 400 `SOLICITUD_INVALIDA` |
-| Duración distinta de 15 o 30 días · fin antes del inicio | 400 `DURACION_INVALIDA` / `FECHAS_INVALIDAS` |
+| Sin `pacienteId` · fecha mal formada | 400 `SOLICITUD_INVALIDA` |
+| UUID mal formado en la ruta · paciente vacío | 400 `ID_INVALIDO` |
+| Duración distinta de 15 o 30 días · fin antes del inicio · fuera de 2000–2099 | 400 `DURACION_INVALIDA` / `FECHAS_INVALIDAS` / `FECHA_FUERA_DEL_RANGO_ADMITIDO` |
+| Cuerpo de más de 1 MiB · cuerpo que no es JSON | 413 `SOLICITUD_DEMASIADO_GRANDE` · 415 `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
 | Segundo calendario activo del mismo paciente | 409 `CALENDARIO_SOLAPADO` |
 | Sin token · rol o calendario ajeno | 401 `NO_AUTENTICADO` · 403 `ACCESO_DENEGADO` |
 
@@ -424,15 +434,10 @@ docker compose exec catering_db psql -U postgres -d db_catering -t -c "SELECT co
 
 ### 10.5 Postman
 
-`postman/ms-catering.postman_collection.json`: `01 — Flujo correcto` (13
-peticiones dependientes, ejecutar en orden) y `02 — Flujo incorrecto` (14), con 45
-aserciones `pm.test`. **Sí escribe en la base**: va por la red y no puede
-envolverse en una transacción. Cada corrida usa un `paciente_id` nuevo (`{{$guid}}`).
-
-```bash
-uv run fastapi dev main.py
-npx newman run postman/ms-catering.postman_collection.json -e postman/ms-catering.postman_environment.json
-```
+La colección propia del servicio se retiró en P8d (commit `41b6971`, decisión L59 del
+plan de adecuación), junto con sus tres tests del guardián. El flujo de catering contra
+el sistema levantado lo prueba
+`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
 
 ---
 
@@ -444,9 +449,9 @@ npx newman run postman/ms-catering.postman_collection.json -e postman/ms-caterin
 app-paciente ──────▶ ms-catering        ✅ verificado en este repo
   GET /calendarios/{id}                → 200 (calendario con entregas y direcciones)
   GET /calendarios/paciente/{id}       → 200 (calendario activo del paciente, HU-25)
-  GET /calendarios/{id}                → 404
+  GET /calendarios/{id}                → 400 CALENDARIO_NO_ENCONTRADO
 
-ms-catering ───────▶ ms-pacientes       ⏳ lo verifica el equipo de ms-pacientes
+ms-catering ───────▶ ms-pacientes       ⚠ INC-5: no coincide con el endpoint real de ms-pacientes
   GET /pacientes/{id}                  → 200 (datos de la Etiqueta)
   GET /pacientes/{id}                  → 404 (PacienteNoEncontradoError)
 ```

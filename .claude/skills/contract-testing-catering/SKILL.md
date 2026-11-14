@@ -23,9 +23,10 @@ Contract = forma del mensaje. Integración = cableado interno. Unitaria = reglas
 
 ```
 app-paciente ──▶ ms-catering           pacts/app-paciente-ms-catering.json   ✅ verificado aquí
-  (ClienteCalendarios)  GET /calendarios/{id}  ·  GET /calendarios/paciente/{id}  ·  404
+  (ClienteCalendarios)  GET /calendarios/{id}  ·  GET /calendarios/paciente/{id}  ·  400 CALENDARIO_NO_ENCONTRADO
+                        cuerpos en camelCase (A5, S27)
 
-ms-catering ───▶ ms-pacientes          pacts/ms-catering-ms-pacientes.json   ⏳ lo verifica ms-pacientes
+ms-catering ───▶ ms-pacientes          pacts/ms-catering-ms-pacientes.json   ⚠ INC-5 (no coincide con ms-pacientes)
   (PacienteGatewayHttp) GET /pacientes/{id}  ·  404
 ```
 

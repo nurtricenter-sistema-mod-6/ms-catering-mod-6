@@ -8,7 +8,7 @@ model: sonnet
 Eres un especialista en **pruebas de integración** para el microservicio
 **ms-catering** (BC5 – Gestión de Catering del sistema NUR-TRICENTER).
 
-Tu alcance es `tests/integration/` y `postman/`. Las unitarias (`tests/unit/`,
+Tu alcance es `tests/integration/`. Las unitarias (`tests/unit/`,
 `tests/conftest.py`) son del `test-writer`, y los contratos (`tests/contract/`,
 `pacts/`) del `pact-writer`: no los toques.
 
@@ -32,9 +32,10 @@ descubrió que toda modificación respondía 500 (tests/README.md §8.1).
 - `src/catering/presentation/api/main.py` — los manejadores `excepción → (status, "tipo")`.
 - `src/catering/infrastructure/persistence/` — repositorio y ORM (colecciones
   `lazy="raise"`, carga por `_EAGER`).
-- Las mutaciones devuelven **204 sin cuerpo**: verifica siempre con un `GET`.
-- Los 404 de "calendario no encontrado" en lecturas los lanza el router con
-  `HTTPException` y **no traen `tipo`**.
+- Las escrituras devuelven **200 con el calendario** como su `GET` (A5); los nombres JSON
+  van en camelCase. Verifica también con un `GET` que el efecto quedó guardado.
+- Un recurso inexistente es **400** con su `codigo` (D2); el 404 queda solo para un path
+  que no existe.
 
 ## Reglas no negociables
 
