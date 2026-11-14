@@ -71,6 +71,8 @@ app = FastAPI(
     title="ms-catering — NUR-TRICENTER",
     version="0.2.0",
     lifespan=lifespan,
+    # L50 #20: `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (S27).
+    redirect_slashes=False,
 )
 
 # ── Exception handlers (S19: cuerpo {codigo, mensaje}) ─────────────────────────

@@ -165,6 +165,8 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
         ),
         ("PUT", "/calendarios", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
+        # L50 #20: sin redirección 307 por la barra final; ese path no existe.
+        ("GET", "/calendarios/", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
 
 
