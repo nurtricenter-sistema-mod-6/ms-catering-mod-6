@@ -6,7 +6,11 @@ La autenticación está activada por defecto (S2); apagarla exige `AUTH_HABILITA
 
 Pertenencia (S4, INC-2 opción A): con rol `paciente`, el claim `paciente_id` identifica al
 paciente; un recurso de otro paciente, o un token de paciente sin ese claim, responde 403.
+
+S27 (D2.1): todo 401 y todo 403 llevan el mensaje fijo del catálogo común; el motivo concreto
+solo va al log, para no revelar si el token, el rol o el recurso fueron el problema.
 """
+import logging
 from collections.abc import Callable, Iterable
 from typing import Annotated
 from uuid import UUID
@@ -16,21 +20,31 @@ from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from catering.infrastructure.config import settings
+from catering.presentation.api import errores_genericos as genericos
 from catering.presentation.api.errores import ErrorHttp
+
+logger = logging.getLogger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
 _METODOS_LECTURA = {"GET", "HEAD", "OPTIONS"}
 ROL_PACIENTE = "paciente"
 
 
-def _no_autorizado(mensaje: str) -> ErrorHttp:
+def _no_autorizado(motivo: str) -> ErrorHttp:
+    logger.info("401: %s", motivo)
     return ErrorHttp(
-        status.HTTP_401_UNAUTHORIZED, "NO_AUTENTICADO", mensaje, {"WWW-Authenticate": "Bearer"}
+        status.HTTP_401_UNAUTHORIZED,
+        genericos.NO_AUTENTICADO.codigo,
+        genericos.NO_AUTENTICADO.mensaje,
+        {"WWW-Authenticate": "Bearer"},
     )
 
 
-def _acceso_denegado(mensaje: str) -> ErrorHttp:
-    return ErrorHttp(status.HTTP_403_FORBIDDEN, "ACCESO_DENEGADO", mensaje)
+def _acceso_denegado(motivo: str) -> ErrorHttp:
+    logger.info("403: %s", motivo)
+    return ErrorHttp(
+        status.HTTP_403_FORBIDDEN, genericos.ACCESO_DENEGADO.codigo, genericos.ACCESO_DENEGADO.mensaje
+    )
 
 
 def validar_token(token: str) -> dict:
@@ -68,7 +82,8 @@ def proteger(lectura: Iterable[str], escritura: Iterable[str]) -> Callable:
         payload = validar_token(credenciales.credentials)
         permitidos = roles_lectura if request.method in _METODOS_LECTURA else roles_escritura
         rol = payload.get("rol")
-        # Decisión 8A (L28): un claim `rol` que no es texto (lista, objeto) es un rol inválido → 403.
+        # Decisión 8A (L28) y S8: un claim `rol` que no es texto (lista, objeto) no es ningún
+        # rol → 403, también si la lista trae un rol permitido.
         if not isinstance(rol, str) or rol not in permitidos:
             raise _acceso_denegado(f"El rol '{rol}' no puede realizar esta operación")
         request.state.usuario = payload

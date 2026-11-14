@@ -85,7 +85,6 @@ def test_token_expirado_devuelve_401():
     with pytest.raises(HTTPException) as error:
         dependencia(_request("GET"), vencido)
     assert error.value.status_code == 401
-    assert error.value.detail == "El token expiró"
 
 
 def test_token_de_otro_emisor_devuelve_401():
@@ -110,7 +109,6 @@ def test_token_firmado_con_otro_secreto_devuelve_401():
     with pytest.raises(HTTPException) as error:
         dependencia(_request("GET"), _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!"))
     assert error.value.status_code == 401
-    assert error.value.detail == "Token inválido"
 
 
 def test_con_auth_deshabilitada_no_exige_token(monkeypatch):
@@ -224,3 +222,55 @@ def test_claim_rol_que_no_es_texto_devuelve_403(rol, metodo):
         dependencia(_request(metodo), _credenciales(rol=rol))
     assert error.value.status_code == 403
     assert error.value.codigo == "ACCESO_DENEGADO"
+
+
+# ---------------------------------------------------------------------------
+# S27 (D2.1) — 401 y 403 con el mensaje fijo del catálogo común
+# ---------------------------------------------------------------------------
+
+MENSAJE_401 = "Se requiere un token válido emitido por el API Gateway."
+MENSAJE_403 = "No tiene permiso para realizar esta operación."
+
+
+def _rechazo(accion) -> ErrorHttp:
+    with pytest.raises(ErrorHttp) as error:
+        accion()
+    return error.value
+
+
+@pytest.mark.parametrize(
+    "accion",
+    [
+        lambda: dependencia(_request("GET"), None),
+        lambda: dependencia(
+            _request("GET"), _credenciales(exp=datetime.now(timezone.utc) - timedelta(minutes=1))
+        ),
+        lambda: dependencia(_request("GET"), _credenciales(secreto="otro-secreto-de-al-menos-32-bytes!!")),
+    ],
+    ids=["sin-token", "expirado", "firma-invalida"],
+)
+def test_todo_401_usa_el_mensaje_del_catalogo(accion):
+    # Act
+    error = _rechazo(accion)
+
+    # Assert
+    assert (error.status_code, error.codigo, error.detail) == (401, "NO_AUTENTICADO", MENSAJE_401)
+
+
+@pytest.mark.parametrize(
+    "accion",
+    [
+        lambda: dependencia(_request("POST"), _credenciales(rol="paciente")),
+        lambda: dependencia(_request("GET"), _credenciales(rol=["paciente", "admin"])),
+        lambda: paciente_del_token({"rol": "paciente"}),
+        lambda: paciente_del_token({"rol": "paciente", "paciente_id": "no-es-uuid"}),
+        lambda: verificar_pertenencia({"rol": "paciente", "paciente_id": str(PACIENTE_ID)}, uuid4()),
+    ],
+    ids=["rol-sin-permiso", "varios-roles", "sin-claim", "claim-mal-formado", "recurso-ajeno"],
+)
+def test_todo_403_usa_el_mensaje_del_catalogo_sin_revelar_el_motivo(accion):
+    # Act
+    error = _rechazo(accion)
+
+    # Assert
+    assert (error.status_code, error.codigo, error.detail) == (403, "ACCESO_DENEGADO", MENSAJE_403)
