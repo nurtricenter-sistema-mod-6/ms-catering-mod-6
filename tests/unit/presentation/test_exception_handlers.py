@@ -216,6 +216,28 @@ async def test_un_value_error_de_un_value_object_responde_400_valor_invalido_sin
 
 
 @pytest.mark.parametrize(
+    "excepcion",
+    [
+        RequestValidationError([{"loc": ("body", "paciente_id"), "msg": "Field required", "type": "missing"}]),
+        ValueError("La dirección no puede estar vacía."),
+    ],
+    ids=["validacion", "valor_invalido"],
+)
+async def test_un_error_de_la_solicitud_deja_su_detalle_en_el_log_y_no_en_la_respuesta(excepcion, caplog):
+    # Arrange
+    caplog.set_level("INFO")
+
+    # Act
+    await _responder(excepcion)
+
+    # Assert — D2.1: el detalle no viaja al cliente, pero queda para diagnosticar
+    registros = [r for r in caplog.records if r.name.endswith("errores")]
+    assert len(registros) == 1
+    assert registros[0].levelname == "INFO"
+    assert "/calendarios" in registros[0].getMessage()
+
+
+@pytest.mark.parametrize(
     ("status", "codigo"),
     [(404, "RECURSO_NO_ENCONTRADO"), (405, "METODO_NO_PERMITIDO"), (401, "NO_AUTENTICADO"),
      (403, "ACCESO_DENEGADO"), (413, "SOLICITUD_DEMASIADO_GRANDE"),

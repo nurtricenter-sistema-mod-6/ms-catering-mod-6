@@ -99,9 +99,10 @@ def _campo(loc: tuple) -> str | None:
     return nombres[-1] if nombres else None
 
 
-async def manejar_validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
-    # D2.1: un mensaje fijo por caso, sin el texto en inglés de Pydantic.
+async def manejar_validacion(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # D2.1: un mensaje fijo por caso, sin el texto en inglés de Pydantic; el detalle queda en el log.
     errores = exc.errors()
+    logger.info("Solicitud inválida en %s: %s", request.url.path, errores)
     primero = errores[0] if errores else {}
     loc = tuple(primero.get("loc", ()))
     campo = _campo(loc)
@@ -121,6 +122,7 @@ async def manejar_valor_invalido(request: Request, exc: ValueError) -> JSONRespo
     # es un modelo de respuesta mal construido, o sea un bug.
     if isinstance(exc, ValidationError):
         return await manejar_error_inesperado(request, exc)
+    logger.info("Valor inválido en %s: %s", request.url.path, exc)
     return respuesta_generica(genericos.VALOR_INVALIDO)
 
 
