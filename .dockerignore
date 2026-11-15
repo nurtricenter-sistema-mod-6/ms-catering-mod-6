@@ -16,7 +16,6 @@ bd-ms-catering.sql
 # Suite de pruebas y sus artefactos: no forman parte del runtime
 tests/
 pacts/
-postman/
 htmlcov/
 htmlcov-unit/
 coverage-unit.xml

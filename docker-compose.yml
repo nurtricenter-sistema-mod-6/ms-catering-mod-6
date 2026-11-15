@@ -32,19 +32,6 @@ services:
       timeout: 5s
       retries: 5
 
-  catering_cache:
-    image: redis:7-alpine
-    restart: always
-    ports:
-      - "6381:6379"   # 6380 ya lo usa ms-plan-nutricional
-    networks:
-      - nurtricenter_net
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
   catering_migrate:
     build: .
     image: betonavarro/ms-catering:0.2.0
@@ -64,7 +51,6 @@ services:
     restart: always
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:password@catering_db:5432/db_catering
-      REDIS_URL: redis://catering_cache:6379/0
       APP_ENV: docker
       SERVICIO_NOMBRE: ms-catering
       SERVICIO_PUERTO: 8000
@@ -80,8 +66,6 @@ services:
       - nurtricenter_net
     depends_on:
       catering_db:
-        condition: service_healthy
-      catering_cache:
         condition: service_healthy
       catering_migrate:
         condition: service_completed_successfully
