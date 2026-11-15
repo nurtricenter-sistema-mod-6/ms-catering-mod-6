@@ -43,7 +43,6 @@ STATUS_POR_CODIGO: dict[str, int] = {
     # D2: un id bien formado que no existe es 400 con el código de su entidad.
     "CALENDARIO_NO_ENCONTRADO": 400,
     "ENTREGA_NO_ENCONTRADA": 400,
-    "PACIENTE_NO_ENCONTRADO": 400,
     "DIRECCION_HABITUAL_NO_ENCONTRADA": 400,
     "PACIENTE_SIN_CALENDARIO_ACTIVO": 400,
     "ENTREGA_NO_MODIFICABLE": 409,

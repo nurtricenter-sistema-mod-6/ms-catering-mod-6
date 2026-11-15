@@ -72,15 +72,6 @@ class DireccionHabitualNoEncontradaError(CateringDomainError):
         super().__init__(f"No existe una dirección habitual con el nombre '{nombre}'.")
 
 
-class PacienteNoEncontradoError(CateringDomainError):
-    """El BC de Pacientes no reconoce al paciente (respuesta 404 de ms-pacientes)."""
-
-    codigo = "PACIENTE_NO_ENCONTRADO"
-
-    def __init__(self, paciente_id: UUID):
-        super().__init__(f"No se encontró un paciente con id '{paciente_id}' en ms-pacientes.")
-
-
 # --- Creación del calendario (I-C1, I-C2; S17) y saga de catering (S22) -------------------
 
 

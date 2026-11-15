@@ -9,7 +9,7 @@ dependencies = [
     "asyncpg>=0.29",
     "pydantic>=2.7",
     "pydantic-settings>=2.2",
-    # Cliente del adaptador real hacia ms-pacientes (PacienteGatewayHttp).
+    # Cliente HTTP del registro en Consul (infrastructure/discovery).
     "httpx>=0.27",
     "aio-pika>=10.2.1",
     "pyjwt>=2.15.1",

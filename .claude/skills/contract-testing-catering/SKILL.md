@@ -1,6 +1,6 @@
 ---
 name: contract-testing-catering
-description: Convenciones de contract testing con Pact (pact-python v3) en ms-catering — roles consumer/provider, mapa de relaciones con app-paciente y ms-pacientes, matchers para CalendarioResponse, provider states con SAVEPOINT sobre PostgreSQL, plantillas y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/, o al crear un adaptador HTTP hacia otro microservicio.
+description: Convenciones de contract testing con Pact (pact-python v3) en ms-catering — roles consumer/provider, mapa de relaciones con app-paciente, matchers para CalendarioResponse, provider states con SAVEPOINT sobre PostgreSQL, plantillas y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/, o al crear un adaptador HTTP hacia otro microservicio.
 ---
 
 # Contract testing con Pact — ms-catering
@@ -25,10 +25,9 @@ Contract = forma del mensaje. Integración = cableado interno. Unitaria = reglas
 app-paciente ──▶ ms-catering           pacts/app-paciente-ms-catering.json   ✅ verificado aquí
   (ClienteCalendarios)  GET /calendarios/{id}  ·  GET /calendarios/paciente/{id}  ·  400 CALENDARIO_NO_ENCONTRADO
                         cuerpos en camelCase (A5, S27)
-
-ms-catering ───▶ ms-pacientes          pacts/ms-catering-ms-pacientes.json   ⚠ INC-5 (no coincide con ms-pacientes)
-  (PacienteGatewayHttp) GET /pacientes/{id}  ·  404
 ```
+
+ms-catering no tiene pacts de consumidor hacia otros servicios. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 
 ## 3. Plantilla consumer
 

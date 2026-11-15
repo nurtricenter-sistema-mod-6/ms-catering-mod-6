@@ -196,7 +196,7 @@ implementaciones mock para desarrollo:
 
 | Dato | Origen | Interfaz | Mock actual |
 |---|---|---|---|
-| `nombre_paciente`, `codigo_paciente`, `numero_identificacion` | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock` · adaptador real `PacienteGatewayHttp` con contrato Pact |
+| `nombre_paciente`, `codigo_paciente`, `numero_identificacion` | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock`; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
 | `plan_nutricional_id` | **ms-plan-nutricional** (BC3) | referenciado por ID (UUID) | campo opcional en `CalendarioEntrega` |
 
 Cuando los microservicios externos estén disponibles, basta reemplazar los mocks por implementaciones HTTP
@@ -250,7 +250,7 @@ Todo error responde `{"codigo", "mensaje"}` (S19, `presentation/api/errores.py`)
 | `FechaFueraDelRangoAdmitidoError` (I-C2: fuera de 2000-01-01..2099-12-31) | 400 | `FECHA_FUERA_DEL_RANGO_ADMITIDO` |
 | `FechaInicioIlegibleError` (solo en `calendario.rechazado`) | 400 | `FECHA_INICIO_ILEGIBLE` |
 | `IdInvalidoError` (paciente o plan vacío) · UUID mal formado en la ruta o la query | 400 | `ID_INVALIDO` |
-| `CalendarioNoEncontradoError` · `EntregaNoEncontradaError` · `DireccionHabitualNoEncontradaError` · `PacienteNoEncontradoError` (D2: un id que no existe es 400) | 400 | `CALENDARIO_NO_ENCONTRADO` · `ENTREGA_NO_ENCONTRADA` · `DIRECCION_HABITUAL_NO_ENCONTRADA` · `PACIENTE_NO_ENCONTRADO` |
+| `CalendarioNoEncontradoError` · `EntregaNoEncontradaError` · `DireccionHabitualNoEncontradaError` (D2: un id que no existe es 400) | 400 | `CALENDARIO_NO_ENCONTRADO` · `ENTREGA_NO_ENCONTRADA` · `DIRECCION_HABITUAL_NO_ENCONTRADA` |
 | `PacienteSinCalendarioActivoError` (`GET /calendarios/paciente/{id}`) | 400 | `PACIENTE_SIN_CALENDARIO_ACTIVO` |
 | Cuerpo o parámetro inválido (el mensaje nombra el campo en camelCase) | 400 | `SOLICITUD_INVALIDA` |
 | `ValueError` de un objeto de valor (p. ej. dirección vacía) | 400 | `VALOR_INVALIDO` |
@@ -450,7 +450,7 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 | Infraestructura (sin I/O) | 25 tests — gateways de pacientes, repositorio en memoria y mapeo dominio↔ORM |
 | Integración (API + BD) | 30 tests — `httpx.AsyncClient` contra la app real y PostgreSQL, **sin mocks** y sin dejar filas |
 | Entorno de pruebas | 11 tests que validan las reglas del propio entorno de integración |
-| Contratos (Pact) | 5 interacciones consumer en 2 relaciones · 1 verificación de provider · 12 tests del guardián |
+| Contratos (Pact) | 3 interacciones consumer en 1 relación · 1 verificación de provider · 12 tests del guardián |
 | **Cobertura de la capa unitaria** | **82 %** de todo el microservicio, sin base de datos — evidencia en `htmlcov-unit/` y `coverage-unit.xml` |
 | Cobertura de la suite completa | 98 %, con PostgreSQL levantado |
 
@@ -484,9 +484,9 @@ Ver **[tests/README.md](tests/README.md)** para el detalle completo.
 | Capa de Aplicación (casos de uso, queries) | Completo |
 | API REST (FastAPI, endpoints, schemas) | Completo |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
-| Gateway Pacientes | `PacienteGatewayMock` (desarrollo) y `PacienteGatewayHttp` (adaptador real, cubierto por contrato Pact; aún no cableado en los casos de uso) |
+| Gateway Pacientes | `PacienteGatewayMock` (desarrollo, aún no cableado en los casos de uso); sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
 | Pruebas unitarias | 198 tests · `pytest` + `unittest.mock` · **82 % de cobertura**, umbral `fail_under = 80` |
 | Pruebas de integración | 84 tests sobre `/calendarios` (API + PostgreSQL reales, sin dejar datos) · suite completa 98 % |
-| Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) y este servicio → `ms-pacientes` (pact generado) |
+| Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes + 3 skills + 2 guardianes automáticos (11 + 12 tests) |
 | Base de datos | Esquema versionado con **Alembic** (`migrations/`) · `bd-ms-catering.sql` se conserva como respaldo |

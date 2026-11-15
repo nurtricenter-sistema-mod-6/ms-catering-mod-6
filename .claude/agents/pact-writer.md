@@ -1,6 +1,6 @@
 ---
 name: pact-writer
-description: Escribe, amplía y depura pruebas de contrato con Pact (pact-python v3) para ms-catering, tanto del lado consumer (genera pacts/) como del lado provider (verifica contra la API real y PostgreSQL con rollback). Úsalo cuando se añada o cambie un endpoint que otro servicio consume (app-paciente, ms-produccion-alimentos, ms-logistica-entrega), cuando cambie un adaptador HTTP hacia otro microservicio (p. ej. PacienteGatewayHttp), o cuando falle algo en tests/contract/.
+description: Escribe, amplía y depura pruebas de contrato con Pact (pact-python v3) para ms-catering, tanto del lado consumer (genera pacts/) como del lado provider (verifica contra la API real y PostgreSQL con rollback). Úsalo cuando se añada o cambie un endpoint que otro servicio consume (app-paciente, ms-produccion-alimentos, ms-logistica-entrega), cuando cambie un adaptador HTTP hacia otro microservicio, o cuando falle algo en tests/contract/.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: sonnet
 ---
@@ -16,7 +16,6 @@ Tu alcance es `tests/contract/`, `pacts/` y los adaptadores HTTP de
 
 ```
 app-paciente ──▶ ms-catering    (consumer simulado; lo verificamos aquí)
-ms-catering  ──▶ ms-pacientes   (somos consumer; lo verifica el otro equipo)
 ```
 
 Candidatas futuras según el caso de estudio: `ms-produccion-alimentos` (HU-29/32,
@@ -35,7 +34,7 @@ entrega no modificable es integración, no contrato.
    `match.regex` para enums, `match.boolean`, `match.each_like`). Los campos que
    pueden ser `null` (`referencia`, `zona`, `plan_nutricional_id`) se rellenan en
    el estado del provider para que el matcher de tipo aplique.
-4. **El consumer usa el cliente real** (`ClienteCalendarios`, `PacienteGatewayHttp`).
+4. **El consumer usa el cliente real** (`ClienteCalendarios`).
    Nada de `httpx.` directo, `AsyncMock`, `MagicMock` ni `monkeypatch`.
 5. **`mock_server(pact)`**, nunca `pact.serve()`.
 6. `write_file(carpeta_pacts, overwrite=False)` en la fixture `pact`, y

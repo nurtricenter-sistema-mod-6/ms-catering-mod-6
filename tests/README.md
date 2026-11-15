@@ -7,7 +7,7 @@ tres talleres del módulo de testing, con la misma arquitectura que
 - **Taller de Unit Tests** → `tests/unit/` — 198 tests, sin base de datos.
 - **Taller de Integration Tests** → `tests/integration/` — 30 tests contra la API
   y PostgreSQL reales, más 14 que validan el propio entorno (sección 10).
-- **Taller de Contract Testing (Pact)** → `tests/contract/` — 5 interacciones
+- **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
   consumer, 1 verificación de provider y 12 tests que validan el entorno
   (sección 11).
 
@@ -109,8 +109,7 @@ tests/
     ├── conftest.py                   # carpeta pacts/, contrato_limpio, mock_server
     ├── consumer/
     │   ├── cliente_calendarios.py                  # cliente de "app-paciente"
-    │   ├── test_app_paciente_consume_calendarios.py  # 3 interacciones
-    │   └── test_catering_consume_pacientes.py        # 2 interacciones
+    │   └── test_app_paciente_consume_calendarios.py  # 3 interacciones
     ├── provider/
     │   ├── app_provider.py                         # app real + provider states
     │   └── test_verificar_calendarios_provider.py
@@ -218,16 +217,15 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 | `integration/test_convenciones_del_entorno.py` | 11 | Guardián: mocks, borrados, aislamiento, naming, fechas |
 | `integration/test_calendarios_api_flujo_correcto.py` | 11 | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
 
-### Capa de contrato — 18 tests
+### Capa de contrato — 16 tests
 
 | Archivo | Tests |
 |---|---|
 | `contract/consumer/test_app_paciente_consume_calendarios.py` | 3 |
-| `contract/consumer/test_catering_consume_pacientes.py` | 2 |
 | `contract/provider/test_verificar_calendarios_provider.py` | 1 |
 | `contract/test_convenciones_contrato.py` | 12 |
 
-**Total: 260 tests.**
+**Total: 258 tests.**
 
 ---
 
@@ -243,8 +241,8 @@ Remove-Item .\htmlcov-unit\.gitignore    # coverage.py lo recrea con "*"
 
 No necesita PostgreSQL. Resultado: **82 %** (820 statements + 78 ramas).
 `domain/` y `application/` están al 100 %. Lo que queda fuera por definición son
-los cuerpos de los endpoints, el SQL del repositorio, `get_db_session`, el
-`lifespan` y la petición HTTP de `PacienteGatewayHttp`.
+los cuerpos de los endpoints, el SQL del repositorio, `get_db_session` y el
+`lifespan`.
 
 ### 7.2 Suite completa
 
@@ -450,16 +448,10 @@ app-paciente ──────▶ ms-catering        ✅ verificado en este rep
   GET /calendarios/{id}                → 200 (calendario con entregas y direcciones)
   GET /calendarios/paciente/{id}       → 200 (calendario activo del paciente, HU-25)
   GET /calendarios/{id}                → 400 CALENDARIO_NO_ENCONTRADO
-
-ms-catering ───────▶ ms-pacientes       ⚠ INC-5: no coincide con el endpoint real de ms-pacientes
-  GET /pacientes/{id}                  → 200 (datos de la Etiqueta)
-  GET /pacientes/{id}                  → 404 (PacienteNoEncontradoError)
 ```
 
 - `app-paciente` es un consumer simulado; su cliente es `ClienteCalendarios`.
-- En la segunda relación ms-catering es el consumer: el contrato sale del adaptador
-  real `PacienteGatewayHttp` (`src/catering/infrastructure/gateways/`), añadido
-  para este taller.
+- ms-catering no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 
 ### 11.2 Cómo se verifica el provider sin ensuciar la base
 

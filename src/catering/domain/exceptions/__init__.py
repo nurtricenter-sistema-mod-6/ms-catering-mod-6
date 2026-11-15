@@ -15,7 +15,6 @@ from catering.domain.exceptions.catering_exceptions import (
     FechaInicioIlegibleError,
     FechasInvalidasError,
     IdInvalidoError,
-    PacienteNoEncontradoError,
     PacienteSinCalendarioActivoError,
 )
 
@@ -36,6 +35,5 @@ __all__ = [
     "FechaInicioIlegibleError",
     "FechasInvalidasError",
     "IdInvalidoError",
-    "PacienteNoEncontradoError",
     "PacienteSinCalendarioActivoError",
 ]

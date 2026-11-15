@@ -6,8 +6,8 @@ del paquete. `PacienteGatewayMock` devuelve datos falsos pero deterministas.
 
 Es una prueba unitaria legítima pese a vivir en `infrastructure/`: el mock no
 hace ninguna llamada de red ni toca la base de datos, es una función pura sobre
-el UUID del paciente. El adaptador real, `PacienteGatewayHttp`, sí hace red: lo
-cubre el contrato consumer de `tests/contract/`.
+el UUID del paciente. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP
+síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
 """
 
 from uuid import UUID, uuid4
@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from catering.domain.gateways import DatosPacienteExterno, PacienteGateway
-from catering.infrastructure.gateways import PacienteGatewayHttp, PacienteGatewayMock
+from catering.infrastructure.gateways import PacienteGatewayMock
 
 
 async def test_el_gateway_mock_deriva_los_datos_del_uuid_del_paciente():
@@ -58,22 +58,12 @@ async def test_el_gateway_mock_distingue_a_dos_pacientes_distintos():
     assert uno.codigo != otro.codigo
 
 
-@pytest.mark.parametrize("implementacion", [PacienteGatewayMock, PacienteGatewayHttp])
-def test_los_adaptadores_de_pacientes_implementan_el_puerto_del_dominio(implementacion):
+def test_el_gateway_mock_implementa_el_puerto_del_dominio():
     # Act / Assert — la inversión de dependencias se sostiene: infra depende del puerto
-    assert issubclass(implementacion, PacienteGateway)
+    assert issubclass(PacienteGatewayMock, PacienteGateway)
 
 
 def test_el_puerto_de_pacientes_es_abstracto_y_no_se_puede_instanciar():
     # Act / Assert — es un contrato, no una implementación
     with pytest.raises(TypeError):
         PacienteGateway()
-
-
-def test_el_adaptador_http_normaliza_la_barra_final_de_la_url_base():
-    # Act — construirlo no hace ninguna petición
-    gateway = PacienteGatewayHttp("http://ms-pacientes:8000/", timeout=2.0)
-
-    # Assert
-    assert gateway._base_url == "http://ms-pacientes:8000"
-    assert gateway._timeout == 2.0

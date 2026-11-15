@@ -43,7 +43,6 @@ from catering.domain.exceptions import (
     FechaInicioIlegibleError,
     FechasInvalidasError,
     IdInvalidoError,
-    PacienteNoEncontradoError,
     PacienteSinCalendarioActivoError,
 )
 from catering.presentation.api.errores import (
@@ -71,7 +70,6 @@ CASOS_DE_DOMINIO = [
     # 400 — el recurso no existe (D2: el 404 queda solo para un path que no existe)
     (CalendarioNoEncontradoError(uuid4()), 400, "CALENDARIO_NO_ENCONTRADO"),
     (EntregaNoEncontradaError(date(2026, 1, 5)), 400, "ENTREGA_NO_ENCONTRADA"),
-    (PacienteNoEncontradoError(uuid4()), 400, "PACIENTE_NO_ENCONTRADO"),
     (DireccionHabitualNoEncontradaError("gimnasio"), 400, "DIRECCION_HABITUAL_NO_ENCONTRADA"),
     (PacienteSinCalendarioActivoError(uuid4()), 400, "PACIENTE_SIN_CALENDARIO_ACTIVO"),
     # 409 — conflicto con el estado actual del recurso

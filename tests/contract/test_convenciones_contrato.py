@@ -101,8 +101,7 @@ def test_las_respuestas_con_cuerpo_usan_matchers():
 # ---------------------------------------------------------------------------
 
 def test_los_tests_consumer_no_usan_mocks_ni_httpx_directo():
-    """El contrato debe salir del cliente real (`ClienteCalendarios`,
-    `PacienteGatewayHttp`). Si el test hace la petición a mano, el contrato no
+    """El contrato debe salir del cliente real (`ClienteCalendarios`). Si el test hace la petición a mano, el contrato no
     refleja lo que el cliente de verdad envía."""
     # Arrange
     prohibidos = ("AsyncMock", "MagicMock", "unittest.mock", "monkeypatch", "httpx.")
