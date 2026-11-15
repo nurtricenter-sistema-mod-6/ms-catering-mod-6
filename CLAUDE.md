@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Qué es esto
 
-`ms-catering` — microservicio del BC5 (Gestión de Catering) del sistema NUR-TRICENTER. FastAPI + SQLAlchemy async + PostgreSQL, esquema versionado con Alembic, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
+`ms-catering` — microservicio del BC4 (Gestión de Catering) del sistema NUR-TRICENTER. FastAPI + SQLAlchemy async + PostgreSQL, esquema versionado con Alembic, Python >= 3.12, gestionado con **uv** (no pip, no poetry).
 
 La documentación del proyecto está en español y los nombres de test también. Mantén ese idioma.
 
@@ -28,7 +28,7 @@ uv run pytest -k "anticipacion" -v                   # filtrar por nombre
 Cobertura — hay **dos** mediciones y no son intercambiables:
 
 ```bash
-# OFICIAL (requisito del taller, >= 80 %): capa unitaria, sin BD. Da ~82 %.
+# OFICIAL (requisito del taller, >= 80 %): capa unitaria, sin BD. Da ~81 %.
 uv run pytest tests/unit --cov --cov-report=term-missing \
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
 
@@ -45,7 +45,7 @@ No hay linter ni formateador configurados.
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`concurrency = ["greenlet", "thread"]`** en `[tool.coverage.run]` es obligatorio: sin él, las líneas tras cada `await session.execute()` no se trazan.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**; la medición oficial es `tests/unit` completo.
-- **Al regenerar `htmlcov-unit/`** borra el `htmlcov-unit/.gitignore` que coverage.py recrea con `*`.
+- **`htmlcov-unit/` y `coverage-unit.xml` no se versionan** (el `.gitignore` de la raíz ignora `htmlcov*/` y `coverage*.xml`): se regeneran localmente con el comando de arriba.
 - **Imagen vigente: `betonavarro/ms-catering:0.2.0`** (outbox, RabbitMQ, Consul y JWT), construida por el compose (`build: .`). Si cambias `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`.
 - **El compose necesita la red externa `nurtricenter_net`**, que crea `../../ms-api-gateway` (Consul + RabbitMQ + gateway). En el host, Consul y RabbitMQ quedan **desactivados** por defecto (`CONSUL_URL`, `RABBITMQ_URL`). La autenticación está **activada** por defecto (S2): apagarla exige `AUTH_HABILITADA=false` explícito y solo en desarrollo.
 - **FastAPI 0.13x** ya no expone las rutas de un router incluido en `app.routes`: usa `app.openapi()["paths"]` o `calendarios.router.routes`.
@@ -56,9 +56,9 @@ Clean Architecture + DDD + CQRS ligero. Dependencias hacia adentro: `presentatio
 
 ```
 src/catering/
-├── domain/          model/ (AR CalendarioEntrega + Entrega, DireccionHabitual, VOs, enums), exceptions/, repositories/ (puerto ABC), services/, gateways/
+├── domain/          model/ (AR CalendarioEntrega + Entrega, DireccionHabitual, VOs, enums), exceptions/, repositories/ (puerto ABC), services/
 ├── application/     commands/ y queries/ (dataclasses frozen), use_cases/ (una clase por caso de uso)
-├── infrastructure/  persistence/ (ORM, repo SQLAlchemy, repo en memoria), config/, gateways/ (mock + HTTP de pacientes)
+├── infrastructure/  persistence/ (ORM, repo SQLAlchemy, repo en memoria), config/ (sin puerto hacia ms-pacientes: los datos de otros servicios llegan por eventos, A4)
 └── presentation/    api/routers/calendarios.py, api/schemas/ (Pydantic + mapper), main.py (manejadores de excepción)
 ```
 
@@ -106,7 +106,7 @@ Antes de escribir cualquier test, carga la skill correspondiente: `testing-cater
 |---|---|
 | Dominio, casos de uso | `tests/unit/domain/`, `tests/unit/application/` |
 | Mapper, tabla excepción→HTTP, composición | `tests/unit/presentation/` |
-| Gateways, repo en memoria, mapeo dominio↔ORM | `tests/unit/infrastructure/` |
+| Repo en memoria, mapeo dominio↔ORM | `tests/unit/infrastructure/` |
 | Cuerpos de endpoint, SQL del repositorio | `tests/integration/` |
 | Forma de los mensajes entre servicios | `tests/contract/` |
 

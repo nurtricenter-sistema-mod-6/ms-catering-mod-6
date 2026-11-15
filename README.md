@@ -1,8 +1,9 @@
-# ms-catering — BC5 Gestión de Catering
+# ms-catering — BC4 Gestión de Catering
 
 **Sistema:** NUR-TRICENTER — Sistema Integral de Gestión Nutricional  
 **Responsable:** Luis Humberto Navarro Ribeiro  
-**Bounded Context:** BC5 – Gestión de Catering
+**Bounded Context:** BC4 – Gestión de Catering  
+**Diseño del servicio:** [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ---
 
@@ -188,19 +189,17 @@ classDiagram
 
 ---
 
-## Datos de Otros Bounded Contexts (Mockups)
+## Datos de Otros Bounded Contexts
 
-`ms-catering` es **dueño exclusivo** de los datos de BC5 (Calendario, Entrega, DireccionHabitual, DiaSinEntrega).
-Los datos que **provienen de otros microservicios** se reciben a través de **interfaces (puertos)** con
-implementaciones mock para desarrollo:
+`ms-catering` es **dueño exclusivo** de los datos de BC4 (Calendario, Entrega, DireccionHabitual, DiaSinEntrega).
+Los datos que **provienen de otros microservicios** llegan por eventos y réplicas locales (A4: no hay HTTP
+síncrono entre servicios). No hay ningún puerto hacia ms-pacientes: el puerto `PacienteGateway` y su mock,
+que ningún caso de uso usaba, se retiraron en P9.
 
-| Dato | Origen | Interfaz | Mock actual |
-|---|---|---|---|
-| `nombre_paciente`, `codigo_paciente`, `numero_identificacion` | **ms-pacientes** (BC1) | `PacienteGateway` | `PacienteGatewayMock`; sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
-| `plan_nutricional_id` | **ms-plan-nutricional** (BC3) | referenciado por ID (UUID) | campo opcional en `CalendarioEntrega` |
-
-Cuando los microservicios externos estén disponibles, basta reemplazar los mocks por implementaciones HTTP
-sin tocar el dominio.
+| Dato | Origen | Cómo llega |
+|---|---|---|
+| `paciente_id`, `contrato_id`, fechas y duración del calendario | **ms-contratos** (BC3) | Evento `servicio.contratado` |
+| `plan_nutricional_id` | **ms-plan-nutricional** (BC2) | Eventos `plan_nutricional.*`; se guarda como referencia por ID (UUID), campo opcional en `CalendarioEntrega` |
 
 ---
 
@@ -287,15 +286,13 @@ src/catering/
 │   │   └── enums.py               # EstadoCalendario, EstadoEntrega
 │   ├── exceptions/                # Excepciones de dominio
 │   ├── repositories/              # Interfaz CalendarioEntregaRepository
-│   ├── services/                  # ValidadorCambioCalendarioService
-│   └── gateways/                  # PacienteGateway (interfaz hacia BC1)
+│   └── services/                  # ValidadorCambioCalendarioService
 ├── application/                   ← Orquestación, sin lógica de negocio
 │   ├── commands/                  # Dataclasses de comandos
 │   ├── queries/                   # Dataclasses de consultas
 │   └── use_cases/                 # Un archivo por caso de uso
 ├── infrastructure/                ← Implementaciones técnicas
 │   ├── persistence/               # ORM models, repo mock (activo), repo impl (listo)
-│   ├── gateways/                  # PacienteGatewayMock (activo)
 │   └── config/                    # Settings (pydantic-settings)
 └── presentation/
     └── api/
@@ -325,14 +322,14 @@ La imagen del servicio está publicada en Docker Hub, por lo que el stack puede 
 compilar nada:
 
 - https://hub.docker.com/r/betonavarro/ms-catering
-- `docker pull betonavarro/ms-catering:0.1.1` (versión vigente; `0.1.0` es la entrega anterior, sin la corrección de `guardar()`)
+- `docker pull betonavarro/ms-catering:0.2.0` (versión vigente, la que usa `docker-compose.yml`; la `0.1.0` es anterior a la corrección de `guardar()`)
 
 Para reconstruirla y republicarla tras un cambio de código:
 
 ```bash
-docker build -t betonavarro/ms-catering:0.1.1 .
+docker build -t betonavarro/ms-catering:0.2.0 .
 docker login
-docker push betonavarro/ms-catering:0.1.1
+docker push betonavarro/ms-catering:0.2.0
 ```
 
 > El `Dockerfile` excluye el grupo `test` (`--no-group test`) pero no usa `--no-dev` a propósito: `alembic` está declarado en
@@ -343,9 +340,8 @@ docker push betonavarro/ms-catering:0.1.1
 | Servicio | Imagen | Puerto (host) | Rol |
 |---|---|---|---|
 | `catering_db` | postgres:15 | 5433 (`CATERING_DB_PORT`) | Base de datos |
-| `catering_cache` | redis:7-alpine | 6381 | Caché (infraestructura; la API aún no lo consume) |
-| `catering_migrate` | betonavarro/ms-catering:0.1.1 | — | Aplica `alembic upgrade head` y termina |
-| `catering_api` | betonavarro/ms-catering:0.1.1 | 8020 | API FastAPI |
+| `catering_migrate` | betonavarro/ms-catering:0.2.0 | — | Aplica `alembic upgrade head` y termina |
+| `catering_api` | betonavarro/ms-catering:0.2.0 | 8020 | API FastAPI |
 
 > Los nombres llevan el prefijo `catering_` para poder incluir este archivo (`include:`) en el
 > `docker-compose.yml` del grupo sin chocar con los servicios de los demás integrantes. La red
@@ -379,10 +375,10 @@ docker compose ps
 docker network inspect nurtricenter_net
 
 # DNS interno: resolución por nombre de servicio
-docker compose exec catering_api getent hosts catering_db catering_cache
+docker compose exec catering_api getent hosts catering_db
 ```
 
-Guía completa con evidencia: [`VERIFICACION.md`](VERIFICACION.md).
+Prueba de punta a punta del sistema: `ms-api-gateway/pruebas/flujo-e2e.ps1` y la colección `NUR-TRICENTER-Defensa`; el diseño del servicio está en [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ### Desarrollo en el host (sin contenedor de API)
 
@@ -390,7 +386,7 @@ Si prefieres iterar sobre el código con recarga automática, levanta solo la in
 corre la API con `uv`:
 
 ```bash
-docker compose up -d catering_db catering_cache
+docker compose up -d catering_db
 uv sync
 uv run alembic upgrade head
 uv run fastapi dev main.py
@@ -444,15 +440,13 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 
 | Alcance | Detalle |
 |---|---|
-| Capa de Dominio | 104 tests — Value Objects, entidades, invariantes y orden de las guardas del agregado, servicio de anticipación |
-| Capa de Aplicación | 41 tests — los 6 casos de uso y los 5 query handlers con **mocks** del repositorio (`AsyncMock(spec=...)`) |
-| Presentación (sin I/O) | 28 tests — mapper dominio→Pydantic, tabla excepción→HTTP y composición de la app |
-| Infraestructura (sin I/O) | 25 tests — gateways de pacientes, repositorio en memoria y mapeo dominio↔ORM |
-| Integración (API + BD) | 30 tests — `httpx.AsyncClient` contra la app real y PostgreSQL, **sin mocks** y sin dejar filas |
-| Entorno de pruebas | 11 tests que validan las reglas del propio entorno de integración |
-| Contratos (Pact) | 3 interacciones consumer en 1 relación · 1 verificación de provider · 12 tests del guardián |
-| **Cobertura de la capa unitaria** | **82 %** de todo el microservicio, sin base de datos — evidencia en `htmlcov-unit/` y `coverage-unit.xml` |
-| Cobertura de la suite completa | 98 %, con PostgreSQL levantado |
+| Capa de Dominio | 151 tests — Value Objects, entidades, invariantes y orden de las guardas del agregado, servicio de anticipación |
+| Capa de Aplicación | 51 tests — los 6 casos de uso y los 5 query handlers con **mocks** del repositorio (`AsyncMock(spec=...)`) |
+| Presentación (sin I/O) | 132 tests — mapper dominio→Pydantic, tabla excepción→HTTP, seguridad, límites y composición de la app |
+| Infraestructura (sin I/O) | 103 tests — consumidor, manejadores, Outbox, Consul, reloj, repositorio en memoria y mapeo dominio↔ORM |
+| Integración (API + BD) | 95 tests (incluye 11 del guardián del entorno) — `httpx.AsyncClient` contra la app real y PostgreSQL, **sin mocks** y sin dejar filas |
+| Contratos (Pact) | 16 tests: 3 interacciones del consumidor simulado `app-paciente` → ms-catering · 1 verificación de provider · 12 del guardián |
+| **Cobertura de la capa unitaria** | **80,97 %** de todo el microservicio, sin base de datos (437 tests unitarios; total 548) — `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
 
 **Postman.** La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
 plan de adecuación). El flujo de catering contra el sistema levantado lo prueba la colección
@@ -469,7 +463,7 @@ que no se solapan; los dos guardianes automáticos
 > **toda modificación** del calendario (HU-26, HU-27, HU-30 y la cancelación) respondía 500
 > (`MissingGreenlet`): `guardar()` releía el agregado sin sus colecciones. Se corrigió en
 > `calendario_repository_impl.py` y `orm_models.py`, y se publica en la imagen
-> `betonavarro/ms-catering:0.1.1` (la `0.1.0` es anterior a la corrección). Detalle y demás hallazgos en
+> `betonavarro/ms-catering:0.1.1` y posteriores (la imagen vigente es la `0.2.0`; la `0.1.0` es anterior a la corrección). Detalle y demás hallazgos en
 > [`tests/README.md`](tests/README.md) §8.
 
 Ver **[tests/README.md](tests/README.md)** para el detalle completo.
@@ -484,9 +478,9 @@ Ver **[tests/README.md](tests/README.md)** para el detalle completo.
 | Capa de Aplicación (casos de uso, queries) | Completo |
 | API REST (FastAPI, endpoints, schemas) | Completo |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
-| Gateway Pacientes | `PacienteGatewayMock` (desarrollo, aún no cableado en los casos de uso); sin adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A) |
-| Pruebas unitarias | 198 tests · `pytest` + `unittest.mock` · **82 % de cobertura**, umbral `fail_under = 80` |
-| Pruebas de integración | 84 tests sobre `/calendarios` (API + PostgreSQL reales, sin dejar datos) · suite completa 98 % |
+| Datos de pacientes | Sin puerto hacia ms-pacientes: llegan por eventos (A4). `PacienteGatewayHttp` se quitó en INC-5 (opción A) y el puerto con su mock en P9 |
+| Pruebas unitarias | 437 tests · `pytest` + `unittest.mock` · **80,97 % de cobertura**, umbral `fail_under = 80` |
+| Pruebas de integración | 95 tests (API + PostgreSQL reales, sin dejar datos) |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
 | Entorno de pruebas para IA | 3 subagentes + 3 skills + 2 guardianes automáticos (11 + 12 tests) |
 | Base de datos | Esquema versionado con **Alembic** (`migrations/`) · `bd-ms-catering.sql` se conserva como respaldo |

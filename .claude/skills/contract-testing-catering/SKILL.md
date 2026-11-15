@@ -1,6 +1,6 @@
 ---
 name: contract-testing-catering
-description: Convenciones de contract testing con Pact (pact-python v3) en ms-catering — roles consumer/provider, mapa de relaciones con app-paciente, matchers para CalendarioResponse, provider states con SAVEPOINT sobre PostgreSQL, plantillas y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/, o al crear un adaptador HTTP hacia otro microservicio.
+description: Convenciones de contract testing con Pact (pact-python v3) en ms-catering — roles consumer/provider, mapa de relaciones con app-paciente, matchers para CalendarioResponse, provider states con SAVEPOINT sobre PostgreSQL, plantillas y problemas conocidos en Windows. Úsala al escribir, revisar o depurar cualquier archivo de tests/contract/ o pacts/,.
 ---
 
 # Contract testing con Pact — ms-catering

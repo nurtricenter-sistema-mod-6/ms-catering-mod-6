@@ -15,7 +15,7 @@ Complementan `integration-testing-catering` (integración) y
 | VO, entidad, Aggregate Root, servicio de dominio | `tests/unit/domain/` | ninguno — objetos reales |
 | Caso de uso / query handler | `tests/unit/application/` | `AsyncMock(spec=CalendarioEntregaRepository)` |
 | Mapper, tabla excepción→HTTP, composición | `tests/unit/presentation/` | ninguno, **sin base de datos** |
-| Gateways, repo en memoria, mapeo dominio↔ORM | `tests/unit/infrastructure/` | ninguno — sin red ni sesión |
+| Repo en memoria, mapeo dominio↔ORM | `tests/unit/infrastructure/` | ninguno — sin red ni sesión |
 | **Cuerpos** de endpoint y SQL del repositorio | `tests/integration/` | ninguno — PostgreSQL real |
 
 La frontera la decide el **I/O**, no la capa. `_entrega_to_orm` vive en
@@ -80,10 +80,10 @@ uv run pytest tests/unit -q
 uv run pytest tests/unit/domain/test_calendario_entrega.py -v
 uv run pytest tests/unit --cov --cov-report=term-missing `
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
-Remove-Item .\htmlcov-unit\.gitignore
+# htmlcov-unit/ y coverage-unit.xml no se versionan: se regeneran con este comando
 ```
 
-`fail_under = 80`; la medición oficial es `tests/unit` completo (~82 %). Ese
+`fail_under = 80`; la medición oficial es `tests/unit` completo (~81 %). Ese
 número incluye **cobertura de cableado** de infraestructura y presentación: no lo
 presentes como si el repositorio estuviera probado.
 
