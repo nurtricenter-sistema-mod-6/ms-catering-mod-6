@@ -1,9 +1,9 @@
 # ms-catering — Diseño
 
 BC4 (Catering — calendario de entrega) · Python 3.12, FastAPI, SQLAlchemy async, aio-pika, PostgreSQL 15, uv · puerto host 8020 (contenedor 8000).
-Última verificación contra el código: commit `d265fa2` (rama `feat/plan-adecuacion`).
+Última verificación contra el código: commit `7ae0173` (rama `feat/plan-adecuacion`).
 
-> La numeración BC1–BC6 es la de `../../../CLAUDE.md` §2 (catering = BC4). El `CLAUDE.md` y el `README.md` del servicio lo llaman «BC5»: manda la tabla de la raíz (K1).
+> La numeración BC1–BC6 es la de `../../../CLAUDE.md` §2 (catering = BC4), la misma que usan el `CLAUDE.md` y el `README.md` del servicio (K1).
 
 ## Índice
 
@@ -434,18 +434,16 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 
 ## 15. Plan de pruebas
 
-Conteos medidos con `grep -E "def test_"` por carpeta (`uv` no estaba disponible en el PATH al redactar, así que no se usó `pytest --collect-only`; un test parametrizado cuenta una vez, así que el total real puede ser mayor).
+| Capa | Carpeta | Marcador | Cómo se corre | Necesita |
+|---|---|---|---|---|
+| Unitarias | `tests/unit/` (domain, application, infrastructure, presentation) | — | `uv run pytest tests/unit -q` | nada |
+| Integración | `tests/integration/` | `integration` | `uv run pytest -m integration -v` | PostgreSQL migrado (se omiten si falta) |
+| Contrato (Pact) | `tests/contract/` (`consumer/`, `provider/` y el guardián estático `test_convenciones_contrato.py`) | `contract` | `uv run pytest -m contract -v` | PostgreSQL para el provider |
 
-| Capa | Carpeta | Funciones de test | Marcador | Cómo se corre | Necesita |
-|---|---|---|---|---|---|
-| Unitarias | `tests/unit/` (domain, application, infrastructure, presentation) | 322 | — | `uv run pytest tests/unit -q` | nada |
-| Integración | `tests/integration/` | 95 (11 del guardián de convenciones) | `integration` | `uv run pytest -m integration -v` | PostgreSQL migrado (se omiten si falta) |
-| Contrato (Pact) | `tests/contract/` | 16 (12 del guardián estático, 3 de consumer, 1 de provider) | `contract` | `uv run pytest -m contract -v` | PostgreSQL para el provider |
-
-- **Cobertura (K4)**: oficial ≥ 80 % medida sobre `tests/unit` (`fail_under = 80` en `pyproject.toml`); con la suite completa y la base levantada la guía del servicio reporta ~98 %. Prohibido `pragma: no cover` y bajar `fail_under`.
+- **Cobertura (K4)**: oficial ≥ 80 % medida sobre `tests/unit` (`fail_under = 80` en `pyproject.toml`). Prohibido `pragma: no cover` y bajar `fail_under`.
 - **Convenciones**: AAA, nombres en español, `asyncio_mode = "auto"`, dobles con `AsyncMock(spec=Puerto)`, fechas fijas. En `tests/unit/` no se doblan `AsyncSession` ni resultados de SQLAlchemy ni se levanta un cliente HTTP.
 - **Integración**: cero mocks, aislamiento por transacción reversible (`create_savepoint`), sin `TRUNCATE`/`DELETE`/`DROP`; `test_convenciones_del_entorno.py` es el guardián.
-- **Contratos**: el único pact vigente es `pacts/app-paciente-ms-catering.json` (consumer `app-paciente`, provider `ms-catering`, con autenticación activada). Los pacts hacia ms-pacientes se retiraron por INC-5 (opción A).
+- **Contratos**: el único pact vigente es `pacts/app-paciente-ms-catering.json` (consumer `app-paciente`, provider `ms-catering`, con autenticación activada).
 - Tests destacados: `tests/integration/test_saga_corte_y_auditoria.py` (saga, corte D-1, auditoría), `test_consumidor_inbox_dlq.py` (inbox y DLQ), `test_errores_y_seguridad.py` (401/403/413/415/400), `test_respuestas_api.py` (camelCase y 200 con cuerpo).
 - E2E del sistema y colección Postman: `ms-api-gateway/pruebas/flujo-e2e.ps1` y `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
 
@@ -470,7 +468,7 @@ Conteos medidos con `grep -E "def test_"` por carpeta (`uv` no estaba disponible
 | M4 outbox | `calendario_repository_impl.py`, `outbox_relay.py` | `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
 | M5 inbox | `consumidor.py`, `EventoProcesadoORM` | `tests/integration/test_consumidor_inbox_dlq.py` |
 | H1 Consul | `infrastructure/discovery/consul.py` | `tests/unit/infrastructure/test_registro_consul.py` |
-| H2 `/health` | `routers/health.py` | `tests/unit/presentation/test_composicion_de_la_app.py` (no verificado el archivo exacto del caso de `/health`) |
+| H2 `/health` | `routers/health.py` | `tests/integration/test_errores_y_seguridad.py`, `tests/unit/presentation/test_composicion_de_la_app.py` |
 | K4 contrato por evento | `pacts/app-paciente-ms-catering.json` | `tests/contract/` |
 
 ## 17. Guía de ejecución
@@ -522,21 +520,19 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Anulación anticipada registrada en `contratos_anulados` (decisión 2A, L28) | La contratación posterior se rechaza en vez de crear un calendario para un contrato inexistente |
 | Calendario cerrado no se descarta con `contrato.anulado` (decisión 3A, L28) | El mensaje es válido y no debe ir a la DLQ (M6) |
 | Dirección «Por definir» como estado explícito (INC-3 opción A) | D6: no se inventa un dato; producción y logística deciden qué hacer con una pendiente |
-| Sin puerto hacia ms-pacientes: `PacienteGatewayHttp` se quitó (INC-5 opción A) y el puerto `PacienteGateway` con su mock, sin uso, en P9 | A4: sin HTTP síncrono entre servicios; los datos de otros servicios llegan por eventos |
+| Sin HTTP síncrono entre servicios (A4, INC-5 opción A) | No hay puerto hacia ms-pacientes; los datos de otros servicios llegan por eventos |
 
 ## 19. Desviaciones conocidas
 
 | Desviación | Detalle |
 |---|---|
-| `CLAUDE.md` y `README.md` del servicio llaman «BC5» a catering | Rige la tabla de la raíz (catering = BC4, K1). El `CLAUDE.md` además menciona carpetas `gateways/` en `domain/` e `infrastructure/`, que ya no tienen código desde P9 |
-| INC-5 (opción A, resuelta) | Se quitaron `PacienteGatewayHttp` y su pact; en P9 también el puerto `PacienteGateway`, su mock y sus tests, que ningún caso de uso ni router usaba. Ver `../../../INCOHERENCIAS.md` |
 | `Entrega.registrar_entrega()` y el campo `etiqueta` | Existen en el dominio y el ORM tiene columnas `etiqueta_*`, pero ningún flujo los usa ni el repositorio rehidrata la etiqueta |
 | Sin control de concurrencia optimista | No hay versión ni `xmin`; `CONFLICTO_DE_CONCURRENCIA` está en el catálogo común pero este servicio no lo produce |
 | `PAUSADO` sin método de dominio | Solo llegaría por rehidratación |
 | Columnas legado `created_at` y `updated_at` | Anteriores a S23; se conservan y no se usan |
 | Hallazgos pendientes del servicio | `tests/README.md` §8.2 lista los hallazgos documentados sin corregir |
 
-No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md` al momento de la verificación (no se revisó el estado de cada entrada).
+No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md` al momento de la verificación: INC-2 a INC-5, que lo tocan, están resueltas.
 
 ## 20. Fuera de alcance
 

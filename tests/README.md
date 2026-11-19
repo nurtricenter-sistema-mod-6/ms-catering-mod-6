@@ -439,8 +439,7 @@ docker compose exec catering_db psql -U postgres -d db_catering -t -c "SELECT co
 
 ### 10.5 Postman
 
-La colección propia del servicio se retiró en P8d (commit `41b6971`, decisión L59 del
-plan de adecuación), junto con sus tres tests del guardián. El flujo de catering contra
+El servicio no tiene colección propia de Postman. El flujo de catering contra
 el sistema levantado lo prueba
 `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
 

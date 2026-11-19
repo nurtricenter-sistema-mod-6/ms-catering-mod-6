@@ -193,8 +193,7 @@ classDiagram
 
 `ms-catering` es **dueño exclusivo** de los datos de BC4 (Calendario, Entrega, DireccionHabitual, DiaSinEntrega).
 Los datos que **provienen de otros microservicios** llegan por eventos y réplicas locales (A4: no hay HTTP
-síncrono entre servicios). No hay ningún puerto hacia ms-pacientes: el puerto `PacienteGateway` y su mock,
-que ningún caso de uso usaba, se retiraron en P9.
+síncrono entre servicios). No hay ningún puerto hacia ms-pacientes.
 
 | Dato | Origen | Cómo llega |
 |---|---|---|
@@ -448,8 +447,7 @@ uv run pytest --cov --cov-report=term-missing --cov-report=html:htmlcov
 | Contratos (Pact) | 16 tests: 3 interacciones del consumidor simulado `app-paciente` → ms-catering · 1 verificación de provider · 12 del guardián |
 | **Cobertura de la capa unitaria** | **80,97 %** de todo el microservicio, sin base de datos (437 tests unitarios; total 548) — `htmlcov-unit/` y `coverage-unit.xml` no se versionan: se regeneran con el comando de arriba |
 
-**Postman.** La colección propia del servicio se retiró (commit `41b6971`, decisión L59 del
-plan de adecuación). El flujo de catering contra el sistema levantado lo prueba la colección
+**Postman.** El servicio no tiene colección propia. El flujo de catering contra el sistema levantado lo prueba la colección
 común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`, a
 través del gateway.
 
@@ -478,7 +476,7 @@ Ver **[tests/README.md](tests/README.md)** para el detalle completo.
 | Capa de Aplicación (casos de uso, queries) | Completo |
 | API REST (FastAPI, endpoints, schemas) | Completo |
 | Persistencia | PostgreSQL 16 vía SQLAlchemy async (activo) |
-| Datos de pacientes | Sin puerto hacia ms-pacientes: llegan por eventos (A4). `PacienteGatewayHttp` se quitó en INC-5 (opción A) y el puerto con su mock en P9 |
+| Datos de pacientes | Sin puerto hacia ms-pacientes: llegan por eventos (A4, INC-5) |
 | Pruebas unitarias | 437 tests · `pytest` + `unittest.mock` · **80,97 % de cobertura**, umbral `fail_under = 80` |
 | Pruebas de integración | 95 tests (API + PostgreSQL reales, sin dejar datos) |
 | Pruebas de contrato | Pact v3: `app-paciente` → este servicio (verificado) |
