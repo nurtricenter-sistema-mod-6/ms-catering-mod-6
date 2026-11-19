@@ -46,6 +46,7 @@ from catering.domain.exceptions import (
     PacienteSinCalendarioActivoError,
 )
 from catering.presentation.api.errores import (
+    MENSAJE_CONFLICTO_DE_DATOS,
     MENSAJE_ERROR_INTERNO,
     STATUS_POR_CODIGO,
     ErrorHttp,
@@ -284,6 +285,66 @@ async def test_una_violacion_de_integridad_responde_409_conflicto_de_datos():
     assert status == 409
     assert cuerpo["codigo"] == "CONFLICTO_DE_DATOS"
     assert "duplicate key" not in cuerpo["mensaje"]
+
+
+class _ViolacionDeRestriccion(Exception):
+    """Error de asyncpg (p. ej. `UniqueViolationError`): trae el nombre de la restricción."""
+
+    def __init__(self, restriccion: str) -> None:
+        super().__init__(f'duplicate key value violates unique constraint "{restriccion}"')
+        self.constraint_name = restriccion
+
+
+def _violacion_de(restriccion: str) -> IntegrityError:
+    """`IntegrityError` como la arma SQLAlchemy sobre asyncpg: el error adaptado trae el
+    `sqlstate` y su `__cause__` es el error de asyncpg con `constraint_name`."""
+    adaptado = _ErrorDelDriver("23505")
+    adaptado.__cause__ = _ViolacionDeRestriccion(restriccion)
+    return IntegrityError("INSERT ...", {}, adaptado)
+
+
+@pytest.mark.parametrize(
+    ("restriccion", "cuerpo_esperado"),
+    [
+        (
+            "uq_calendarios_paciente_activo",
+            {"codigo": "CALENDARIO_SOLAPADO", "mensaje": "El paciente ya tiene un calendario activo."},
+        ),
+        (
+            "uq_direcciones_calendario_nombre",
+            {
+                "codigo": "DIRECCION_HABITUAL_DUPLICADA",
+                "mensaje": "Ya existe una dirección habitual con ese nombre en el calendario.",
+            },
+        ),
+    ],
+    ids=["I-C3", "direccion-habitual-duplicada"],
+)
+async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_de_su_regla(
+    restriccion, cuerpo_esperado
+):
+    # Arrange — INC-34: la carrera que el dominio no ve la frena el índice; el cliente recibe
+    # el mismo código que daría la regla de negocio (REGLAS-MINIMAS §2.2).
+    excepcion = _violacion_de(restriccion)
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 409
+    assert cuerpo == cuerpo_esperado
+
+
+async def test_una_violacion_de_una_restriccion_sin_codigo_de_negocio_responde_conflicto_de_datos():
+    # Arrange — un índice sin regla de negocio propia sigue siendo el genérico (INC-34)
+    excepcion = _violacion_de("uq_calendarios_contrato_id")
+
+    # Act
+    status, cuerpo, _ = await _responder(excepcion)
+
+    # Assert
+    assert status == 409
+    assert cuerpo == {"codigo": "CONFLICTO_DE_DATOS", "mensaje": MENSAJE_CONFLICTO_DE_DATOS}
 
 
 async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():

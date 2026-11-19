@@ -53,6 +53,19 @@ STATUS_POR_CODIGO: dict[str, int] = {
     "CONTRATO_ANULADO": 409,
 }
 
+# INC-34: índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo).
+# Los frena una carrera que el dominio no vio; el cliente recibe el mismo código que la regla.
+_ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
+    "uq_calendarios_paciente_activo": (
+        "CALENDARIO_SOLAPADO",
+        "El paciente ya tiene un calendario activo.",
+    ),
+    "uq_direcciones_calendario_nombre": (
+        "DIRECCION_HABITUAL_DUPLICADA",
+        "Ya existe una dirección habitual con ese nombre en el calendario.",
+    ),
+}
+
 # Tipos de error de Pydantic que significan "esto no es un UUID".
 _TIPOS_UUID_INVALIDO = frozenset({"uuid_parsing", "uuid_type", "uuid_version"})
 
@@ -143,12 +156,32 @@ def _sqlstate(exc: DBAPIError) -> str:
     return valor if isinstance(valor, str) else ""
 
 
+def _restriccion(exc: DBAPIError) -> str | None:
+    """Nombre de la restricción violada. El adaptador de SQLAlchemy envuelve el error de
+    asyncpg, que trae `constraint_name`, como `__cause__` de `exc.orig`."""
+    for error in (exc.orig, getattr(exc.orig, "__cause__", None)):
+        nombre = getattr(error, "constraint_name", None)
+        if isinstance(nombre, str):
+            return nombre
+    return None
+
+
+def _respuesta_de_integridad(exc: DBAPIError) -> JSONResponse:
+    # INC-34 (REGLAS-MINIMAS §2.2): un índice con nombre de negocio responde con el código de
+    # su regla; CONFLICTO_DE_DATOS queda para las restricciones sin código propio.
+    regla = _ERRORES_POR_RESTRICCION.get(_restriccion(exc) or "")
+    if regla is None:
+        return respuesta_generica(genericos.CONFLICTO_DE_DATOS)
+    codigo, mensaje = regla
+    return respuesta_de_error(STATUS_POR_CODIGO[codigo], codigo, mensaje)
+
+
 async def manejar_error_de_base(request: Request, exc: DBAPIError) -> JSONResponse:
     # El adaptador de asyncpg no siempre usa la subclase de SQLAlchemy: se mira también la
     # clase SQLSTATE (22 datos, 23 integridad, 08 conexión, 57P apagado del servidor).
     sqlstate = _sqlstate(exc)
     if isinstance(exc, IntegrityError) or sqlstate.startswith("23"):
-        return respuesta_generica(genericos.CONFLICTO_DE_DATOS)
+        return _respuesta_de_integridad(exc)
     if isinstance(exc, DataError) or sqlstate.startswith("22"):
         # La base rechaza un valor del cliente (texto más largo que la columna, carácter NUL…).
         return respuesta_generica(genericos.DATO_FUERA_DE_RANGO)

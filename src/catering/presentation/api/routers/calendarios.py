@@ -92,7 +92,7 @@ async def _cargar_calendario(
 ) -> CalendarioEntrega:
     """Carga el calendario y aplica la pertenencia (S4) en el orden acordado.
 
-    Token de paciente sin `paciente_id` válido → 403; calendario inexistente → 404;
+    Token de paciente sin `paciente_id` válido → 403; calendario inexistente → 400 `CALENDARIO_NO_ENCONTRADO`;
     calendario de otro paciente → 403. El personal (admin, nutricionista) no se restringe.
     """
     paciente_del_token(usuario)

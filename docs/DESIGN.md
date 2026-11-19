@@ -396,7 +396,7 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }` (S19). Los códigos 
 
 ### Genéricos que este servicio produce
 
-`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `CONFLICTO_DE_DATOS` (`IntegrityError`), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401), `ACCESO_DENEGADO` (403), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo).
+`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `CONFLICTO_DE_DATOS` (`IntegrityError` de una restricción sin código de negocio; INC-34: la violación de `uq_calendarios_paciente_activo` responde 409 `CALENDARIO_SOLAPADO` y la de `uq_direcciones_calendario_nombre`, 409 `DIRECCION_HABITUAL_DUPLICADA`, cada una con mensaje fijo), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401), `ACCESO_DENEGADO` (403), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo).
 
 Reglas de mapeo: un `ValueError` del dominio (p. ej. dirección vacía) → `VALOR_INVALIDO` sin el texto original; un UUID inválido en ruta o query → `ID_INVALIDO`; cualquier otro campo inválido → `SOLICITUD_INVALIDA` con el nombre del campo. No se usa 422.
 
@@ -420,7 +420,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 
 **Auditoría (S23).** `fecha_creacion` y `fecha_modificacion` (`timestamptz`) las fija `infrastructure/persistence/auditoria.py` en un `before_flush`, con el reloj de La Paz; el handler nunca las toca. Una fila hija modificada, creada o borrada también mueve la `fecha_modificacion` del calendario. Guardar sin cambios no mueve ninguna fecha. En HTTP se devuelven en UTC-4 con `-04:00` (`presentation/api/schemas/mappers.py`). `created_at` y `updated_at` de `calendarios_entrega` son legado anterior a S23 y no se usan.
 
-**Concurrencia.** No hay columna de versión ni `xmin`. La base garantiza un calendario activo por paciente y un calendario por contrato (índices únicos parciales). Una `IntegrityError` en un endpoint responde 409 `CONFLICTO_DE_DATOS`.
+**Concurrencia.** No hay columna de versión ni `xmin`. La base garantiza un calendario activo por paciente y un calendario por contrato (índices únicos parciales). Una `IntegrityError` en un endpoint responde 409 con el código de la regla cuando la restricción la respalda (`uq_calendarios_paciente_activo` → `CALENDARIO_SOLAPADO`, `uq_direcciones_calendario_nombre` → `DIRECCION_HABITUAL_DUPLICADA`, INC-34) y 409 `CONFLICTO_DE_DATOS` en cualquier otro caso.
 
 **Migraciones** (cadena lineal):
 

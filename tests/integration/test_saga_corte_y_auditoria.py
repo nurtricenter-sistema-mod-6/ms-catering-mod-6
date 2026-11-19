@@ -13,6 +13,7 @@ import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.requests import Request
 
 from catering.application.reloj import Reloj
 from catering.domain.model import CalendarioEntrega, DireccionEntrega, EstadoCalendario
@@ -24,6 +25,7 @@ from catering.infrastructure.persistence.calendario_repository_impl import (
     CalendarioEntregaRepositoryImpl,
 )
 from catering.infrastructure.tareas.corte_entregas import TareaCorteEntregas
+from catering.presentation.api.errores import manejar_error_de_base
 from catering.infrastructure.persistence.orm_models import (
     CalendarioEntregaORM,
     EntregaORM,
@@ -210,6 +212,36 @@ async def test_la_base_rechaza_dos_calendarios_activos_del_mismo_paciente(fabric
     with pytest.raises(IntegrityError):
         async with fabrica_sesion() as session, session.begin():
             await CalendarioEntregaRepositoryImpl(session).guardar(segundo)
+
+
+async def test_la_violacion_real_del_indice_de_calendario_activo_responde_409_calendario_solapado(
+    fabrica_sesion, reloj_auditoria
+):
+    # Arrange (INC-34): el error tal como lo entrega asyncpg, sin dobles, llega al manejador HTTP.
+    paciente_id = uuid4()
+    direccion = DireccionEntrega(direccion="Av. Banzer 123")
+    primero, segundo = (
+        CalendarioEntrega.crear(paciente_id, date(2099, 3, 1), date(2099, 3, 15), direccion)
+        for _ in range(2)
+    )
+    async with fabrica_sesion() as session, session.begin():
+        await CalendarioEntregaRepositoryImpl(session).guardar(primero)
+    with pytest.raises(IntegrityError) as violacion:
+        async with fabrica_sesion() as session, session.begin():
+            await CalendarioEntregaRepositoryImpl(session).guardar(segundo)
+
+    # Act
+    respuesta = await manejar_error_de_base(
+        Request({"type": "http", "method": "POST", "path": "/calendarios", "headers": []}),
+        violacion.value,
+    )
+
+    # Assert
+    assert respuesta.status_code == 409
+    assert json.loads(respuesta.body) == {
+        "codigo": "CALENDARIO_SOLAPADO",
+        "mensaje": "El paciente ya tiene un calendario activo.",
+    }
 
 
 async def test_una_nueva_direccion_principal_persiste_desmarcando_la_anterior(
