@@ -375,6 +375,22 @@ async def test_cierre_del_plan_desvincula_el_plan_sin_cerrar_el_calendario(repo,
     assert calendario.eventos == []
 
 
+@pytest.mark.parametrize("reaccion", [plan_nutricional_cancelado, plan_nutricional_finalizado])
+async def test_cierre_del_plan_en_camel_case_desvincula_el_plan(repo, reaccion):
+    # Arrange — M7 (INC-16): el consumidor tolera camelCase y snake_case
+    paciente_id = uuid4()
+    calendario = await _calendario_contratado(repo, paciente_id)
+    plan_id = uuid4()
+    await plan_nutricional_creado(repo, {"plan_id": str(plan_id), "paciente_id": str(paciente_id)})
+
+    # Act
+    await reaccion(repo, {"planId": str(plan_id), "pacienteId": str(paciente_id)})
+
+    # Assert
+    assert calendario.plan_nutricional_id is None
+    assert all(e.plan_nutricional_id is None for e in calendario.entregas)
+
+
 async def test_contrato_completado_completa_el_calendario(repo):
     # Arrange
     paciente_id = uuid4()

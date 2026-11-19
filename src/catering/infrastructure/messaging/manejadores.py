@@ -177,7 +177,8 @@ async def desvincular_plan(repo: CalendarioEntregaRepository, payload: dict) -> 
     calendario = await _calendario_activo(repo, payload)
     if calendario is None:
         return
-    calendario.desvincular_plan_nutricional(UUID(str(campo(payload, "plan_id"))))
+    # M7 (INC-16): se tolera camelCase y snake_case, igual que en plan_nutricional_creado.
+    calendario.desvincular_plan_nutricional(UUID(str(campo(payload, "plan_id", "planId"))))
     await repo.guardar(calendario)
 
 

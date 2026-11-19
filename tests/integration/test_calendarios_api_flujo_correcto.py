@@ -15,9 +15,14 @@ archivo están en **2099**: siempre faltan más de 2 días. El camino de
 "anticipación insuficiente" usa el extremo opuesto, un calendario en **2020**.
 """
 
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
+
+from catering.application.reloj import ZONA_NEGOCIO, Reloj
+from catering.presentation.api.main import app
+from catering.presentation.api.routers.calendarios import _get_reloj
 
 pytestmark = pytest.mark.integration
 
@@ -252,11 +257,30 @@ async def test_entregas_de_una_fecha_devuelve_el_calendario_completo_sin_duplica
     assert len(propios[0]["entregas"]) == 15
 
 
+class RelojFijo(Reloj):
+    """Reloj real del puerto con un instante fijo: no es un doble, es otra implementación."""
+
+    def __init__(self, instante: datetime) -> None:
+        self._instante = instante
+
+    def ahora(self) -> datetime:
+        return self._instante
+
+
+def _hoy_en_la_paz(anio: int, mes: int, dia: int) -> None:
+    """S21 (INC-20): `verificar-modificacion` toma la fecha de solicitud del reloj del servidor."""
+    app.dependency_overrides[_get_reloj] = lambda: RelojFijo(
+        datetime(anio, mes, dia, 9, 0, tzinfo=ZONA_NEGOCIO)
+    )
+
+
 async def test_verificar_modificacion_con_anticipacion_suficiente_permite_modificar(cliente):
+    # Arrange
+    _hoy_en_la_paz(2026, 1, 1)
+
     # Act
     respuesta = await cliente.get(
-        "/calendarios/verificar-modificacion",
-        params={"fecha_entrega": "2026-01-10", "fecha_solicitud": "2026-01-01"},
+        "/calendarios/verificar-modificacion", params={"fecha_entrega": "2026-01-10"}
     )
 
     # Assert
@@ -265,10 +289,27 @@ async def test_verificar_modificacion_con_anticipacion_suficiente_permite_modifi
 
 
 async def test_verificar_modificacion_con_un_dia_de_anticipacion_informa_lo_que_falta(cliente):
+    # Arrange
+    _hoy_en_la_paz(2026, 1, 9)
+
+    # Act
+    respuesta = await cliente.get(
+        "/calendarios/verificar-modificacion", params={"fecha_entrega": "2026-01-10"}
+    )
+
+    # Assert
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"puedeModificar": False, "diasFaltantes": 1}
+
+
+async def test_verificar_modificacion_ignora_la_fecha_de_solicitud_que_manda_el_cliente(cliente):
+    # Arrange — S21 (INC-20): el cliente no puede adelantar "hoy"
+    _hoy_en_la_paz(2026, 1, 9)
+
     # Act
     respuesta = await cliente.get(
         "/calendarios/verificar-modificacion",
-        params={"fecha_entrega": "2026-01-10", "fecha_solicitud": "2026-01-09"},
+        params={"fecha_entrega": "2026-01-10", "fecha_solicitud": "2026-01-01"},
     )
 
     # Assert

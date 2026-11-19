@@ -172,14 +172,16 @@ async def obtener_entregas_de_fecha(
 @router.get("/verificar-modificacion", response_model=VerificarModificacionResponse)
 async def verificar_modificacion(
     fecha_entrega: date,
-    fecha_solicitud: date,
     servicio: ValidadorCambioCalendarioService = Depends(_get_validador_service),
+    reloj: Reloj = Depends(_get_reloj),
 ):
+    # S21 (INC-20): la fecha de solicitud la fija el servidor, como en los PATCH; el cliente no
+    # puede adelantar "hoy", así que la consulta y el comando responden igual sobre la regla.
     handler = VerificarPuedeModificarHandler(servicio)
     result = await handler.ejecutar(
         VerificarPuedeModificarQuery(
             fecha_entrega=fecha_entrega,
-            fecha_solicitud=fecha_solicitud,
+            fecha_solicitud=reloj.hoy_negocio(),
         )
     )
     return result

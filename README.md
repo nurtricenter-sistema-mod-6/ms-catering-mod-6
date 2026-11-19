@@ -231,7 +231,8 @@ Todo error responde `{"codigo", "mensaje"}` (S19, `presentation/api/errores.py`)
 - Los nombres JSON de HTTP son **camelCase** (`pacienteId`, `fechaInicio`, `direccionInicial`,
   `nuevaDireccion`, `nombreDireccion`, `esPrincipal`, `totalDias`, `direccionesHabituales`…); un
   cuerpo en snake_case se rechaza con 400. Los parámetros de ruta y de query no cambian
-  (`/calendarios/verificar-modificacion?fecha_entrega=…&fecha_solicitud=…`). Los eventos de
+  (`/calendarios/verificar-modificacion?fecha_entrega=…`; la fecha de solicitud la pone el
+  servidor con su reloj, INC-20). Los eventos de
   integración siguen en snake_case (M7).
 - `GET /health` es anónimo y responde 200 o 503 con
   `{"estado": "DISPONIBLE"|"NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": …}, {"nombre": "broker", "estado": …}]}`

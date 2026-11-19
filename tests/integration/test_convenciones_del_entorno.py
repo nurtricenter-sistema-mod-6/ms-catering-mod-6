@@ -253,7 +253,7 @@ def test_los_calendarios_de_prueba_estan_en_fechas_lejanas_al_presente():
     Para que un test no pase hoy y falle dentro de un mes, los calendarios de
     integración viven en el futuro lejano (2099, siempre modificables) o en el
     pasado (2020, nunca modificables). 2026 solo aparece en
-    `verificar-modificacion`, que recibe ambas fechas explícitas.
+    `verificar-modificacion`, cuyos tests fijan el reloj del servidor (INC-20).
     """
     # Arrange
     fecha = re.compile(r"\b(20\d\d)-\d\d-\d\d\b")

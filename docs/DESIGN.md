@@ -216,7 +216,7 @@ Traductor único: `infrastructure/messaging/eventos_integracion.py` (`a_mensaje`
 |---|---|---|
 | `calendario.creado` | `CalendarioEntregaCreado` | Lleva `contrato_id` (null si lo creó un admin por REST, INC-4) y `direccion_pendiente` |
 | `calendario.rechazado` | `servicio_contratado` | `motivo_codigo` = código del error de dominio; el texto de `FECHA_INICIO_ILEGIBLE` no cambia (L30) |
-| `direccion_entrega.cambiada` | `DireccionEntregaCambiada` | |
+| `direccion_entrega.cambiada` | `DireccionEntregaCambiada` | `nombre_direccion_habitual` es opcional: solo viaja con `origen = DIRECCION_HABITUAL` (INC-14) |
 | `dia_sin_entrega.marcado` | `DiaSinEntregaMarcado` | Informativo (M8) |
 | `dia_reposicion.agregado` | `DiaReposicionAgregado` | Informativo (M8): auditoría; la fecha nueva ya viaja en el corte D-1 |
 | `calendario.cancelado` | `CalendarioEntregaCancelado` | |
@@ -272,7 +272,7 @@ Toda escritura responde **200 con el calendario completo** tal como lo devuelve 
 | POST | `/calendarios` | admin | `CalendarioResponse` | `DURACION_INVALIDA`, `FECHAS_INVALIDAS`, `FECHA_FUERA_DEL_RANGO_ADMITIDO`, `CALENDARIO_SOLAPADO` (409), `ID_INVALIDO` |
 | GET | `/calendarios` | admin | lista de calendarios activos | — |
 | GET | `/calendarios/entregas/fecha/{fecha}` | admin | calendarios con entregas `PROGRAMADA` esa fecha | — |
-| GET | `/calendarios/verificar-modificacion?fecha_entrega&fecha_solicitud` | admin, paciente, nutricionista | `{puedeModificar, diasFaltantes}` | — |
+| GET | `/calendarios/verificar-modificacion?fecha_entrega` | admin, paciente, nutricionista | `{puedeModificar, diasFaltantes}` | — |
 | GET | `/calendarios/paciente/{pacienteId}` | admin, paciente (propio), nutricionista | `CalendarioResponse` | `PACIENTE_SIN_CALENDARIO_ACTIVO` (400), `ACCESO_DENEGADO` |
 | GET | `/calendarios/{calendarioId}` | admin, paciente (propio), nutricionista | `CalendarioResponse` | `CALENDARIO_NO_ENCONTRADO` (400), `ACCESO_DENEGADO` |
 | DELETE | `/calendarios/{calendarioId}` | admin | calendario en estado `CANCELADO` (cancelación lógica) | `CALENDARIO_INACTIVO` (409), `CALENDARIO_NO_ENCONTRADO` |
@@ -286,8 +286,8 @@ Toda escritura responde **200 con el calendario completo** tal como lo devuelve 
 
 Notas:
 
-- `fecha_entrega` y `fecha_solicitud` de `/verificar-modificacion` son parámetros de consulta con ese nombre (snake_case) tal como los declara el router.
-- La `fecha_solicitud` de las modificaciones **no la manda el cliente**: sale de `Reloj.hoy_negocio()` (La Paz) inyectado en el router (S21).
+- `fecha_entrega` de `/verificar-modificacion` es un parámetro de consulta con ese nombre (snake_case) tal como lo declara el router.
+- La `fecha_solicitud` de las modificaciones y de `/verificar-modificacion` **no la manda el cliente**: sale de `Reloj.hoy_negocio()` (La Paz) inyectado en el router (S21). Si el cliente la envía en la query, se ignora (INC-20): la consulta y el PATCH responden igual sobre la regla de 2 días.
 - La pertenencia de las modificaciones se comprueba antes del comando (`_exigir_pertenencia`); el orden de `_cargar_calendario` es: token de paciente sin `paciente_id` válido → 403; calendario inexistente → 400 `CALENDARIO_NO_ENCONTRADO`; calendario de otro paciente → 403.
 - Los cuerpos: `CrearCalendarioRequest {pacienteId, fechaInicio, fechaFin, direccionInicial{direccion, referencia?, zona?}, planNutricionalId?}`, `CambiarDireccionRequest {nuevaDireccion}`, `MarcarSinEntregaRequest {motivo?}`, `AsignarDireccionHabitualRequest {nombreDireccion}`, `RegistrarDireccionHabitualRequest {nombre, direccion, esPrincipal}` (`presentation/api/schemas/schemas.py`). `ModeloEntrada` solo acepta nombres camelCase.
 - Respuestas: `CalendarioResponse` incluye `contratoId`, `totalDias`, `planNutricionalId`, `entregas[]` (con `direccionPendiente`, `tieneEtiqueta`), `direccionesHabituales[]`, `fechaCreacion` y `fechaModificacion` (UTC-4, `-04:00`).

@@ -46,7 +46,7 @@ El router usa `Reloj.hoy_negocio()` (America/La_Paz) como fecha de solicitud; lo
 
 - calendarios en **2099** → siempre hay ≥ 2 días de anticipación;
 - calendarios en **2020** → `ANTICIPACION_INSUFICIENTE` garantizado;
-- **2026** solo en `verificar-modificacion`, que recibe ambas fechas.
+- **2026** solo en `verificar-modificacion`, con el reloj fijado por `_get_reloj` (la fecha de solicitud la pone el servidor, INC-20).
 
 El guardián rechaza cualquier otro año.
 
