@@ -1,6 +1,6 @@
 """Traduce eventos de dominio de CalendarioEntrega a mensajes de integración.
 
-Contratos: Eventos_Integracion_NUR-TRICENTER.docx, sección 4. Convención del grupo:
+Contratos: catálogo de eventos de integración del sistema (docs/DESIGN.md §9). Convención (M1):
 exchange topic `nurtricenter.events`, routing key `entidad.participio` en minúsculas,
 el payload viaja directo (sin sobre).
 """
@@ -49,7 +49,7 @@ def a_mensaje(evento: EventoDominio, calendario: CalendarioEntrega) -> MensajeIn
         case CalendarioEntregaCreado(direccion_entrega=direccion):
             tipo, routing_key = "CalendarioEntregaCreado", "calendario.creado"
             payload = base | {
-                # S22: la saga de ms-contratos confirma el contrato con este campo.
+                # La saga de ms-contratos confirma el contrato con este campo.
                 "contrato_id": _id(calendario.contrato_id),
                 "plan_nutricional_id": _id(calendario.plan_nutricional_id),
                 "fecha_inicio": calendario.fecha_inicio.isoformat(),
@@ -106,7 +106,7 @@ def a_mensaje(evento: EventoDominio, calendario: CalendarioEntrega) -> MensajeIn
 
 
 def rechazo_a_mensaje(rechazo: CalendarioRechazado) -> MensajeIntegracion:
-    """S22 (ESTADO-IMPLEMENTACION §5.1): compensación de la saga de catering."""
+    """Compensación de la saga de catering."""
     return MensajeIntegracion(
         "CalendarioRechazado",
         "calendario.rechazado",
@@ -121,7 +121,7 @@ def rechazo_a_mensaje(rechazo: CalendarioRechazado) -> MensajeIntegracion:
 
 
 def corte_a_mensaje(corte: EntregasDelDiaConfirmadas) -> MensajeIntegracion:
-    """S11 (ESTADO-IMPLEMENTACION §5.1): corte D-1 para producción, un mensaje por fecha."""
+    """Corte D-1 para producción, un mensaje por fecha."""
     return MensajeIntegracion(
         "EntregasDelDiaConfirmadas",
         "entregas_del_dia.confirmadas",
@@ -136,7 +136,7 @@ def corte_a_mensaje(corte: EntregasDelDiaConfirmadas) -> MensajeIntegracion:
                     "plan_nutricional_id": _id(e.plan_nutricional_id),
                     "numero_dia": e.numero_dia,
                     "direccion_entrega": _direccion(e.direccion_entrega),
-                    # INC-3 opción A: producción y logística deciden qué hacer con una pendiente.
+                    # D6: producción y logística deciden qué hacer con una pendiente.
                     "direccion_pendiente": e.direccion_entrega.pendiente,
                 }
                 for e in corte.entregas

@@ -73,8 +73,8 @@ descubrió que toda modificación respondía 500 (tests/README.md §8.1).
    ```
 8. `uv run pytest --cov --cov-report=term-missing` y reporta líneas sin cubrir.
 9. Si tocaste un endpoint, **actualiza las peticiones de catering** en la colección
-   común `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`
-   (el servicio ya no tiene colección propia) y ejecútala con `npx newman run ...`.
+   común `NUR-TRICENTER-Defensa` del repositorio ms-api-gateway (el servicio no tiene
+   colección propia) y ejecútala con `npx newman run ...`.
 
 ## Prohibiciones
 

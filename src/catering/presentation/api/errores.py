@@ -1,4 +1,4 @@
-"""Pipeline de errores HTTP (S19, S27): todo error responde `{"codigo": "...", "mensaje": "..."}`.
+"""Pipeline de errores HTTP (D2, D2.1): todo error responde `{"codigo": "...", "mensaje": "..."}`.
 
 - Regla de negocio, entrada inválida o recurso inexistente → 400 (nunca 422; D2: el 404
   queda solo para un path que no existe).
@@ -49,11 +49,11 @@ STATUS_POR_CODIGO: dict[str, int] = {
     "CALENDARIO_INACTIVO": 409,
     "DIRECCION_HABITUAL_DUPLICADA": 409,
     "CALENDARIO_SOLAPADO": 409,
-    # Solo viaja en calendario.rechazado (S22); si llegara a un endpoint sería un conflicto.
+    # Solo viaja en calendario.rechazado; si llegara a un endpoint sería un conflicto.
     "CONTRATO_ANULADO": 409,
 }
 
-# INC-34: índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo).
+# Índices de la base que respaldan una regla de negocio → (`codigo`, mensaje fijo).
 # Los frena una carrera que el dominio no vio; el cliente recibe el mismo código que la regla.
 _ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
     "uq_calendarios_paciente_activo": (
@@ -69,7 +69,7 @@ _ERRORES_POR_RESTRICCION: dict[str, tuple[str, str]] = {
 # Tipos de error de Pydantic que significan "esto no es un UUID".
 _TIPOS_UUID_INVALIDO = frozenset({"uuid_parsing", "uuid_type", "uuid_version"})
 
-# Excepciones que significan "la base no responde" (S19: 503, no 500).
+# Excepciones que significan "la base no responde" (503, no 500).
 _ERRORES_DE_CONEXION: tuple[type[BaseException], ...] = (
     OSError,  # incluye ConnectionError y TimeoutError
     TimeoutDelPool,
@@ -167,7 +167,7 @@ def _restriccion(exc: DBAPIError) -> str | None:
 
 
 def _respuesta_de_integridad(exc: DBAPIError) -> JSONResponse:
-    # INC-34 (REGLAS-MINIMAS §2.2): un índice con nombre de negocio responde con el código de
+    # D2.1: un índice con nombre de negocio responde con el código de
     # su regla; CONFLICTO_DE_DATOS queda para las restricciones sin código propio.
     regla = _ERRORES_POR_RESTRICCION.get(_restriccion(exc) or "")
     if regla is None:

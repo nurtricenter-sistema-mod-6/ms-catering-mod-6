@@ -24,10 +24,10 @@ Contract = forma del mensaje. Integración = cableado interno. Unitaria = reglas
 ```
 app-paciente ──▶ ms-catering           pacts/app-paciente-ms-catering.json   ✅ verificado aquí
   (ClienteCalendarios)  GET /calendarios/{id}  ·  GET /calendarios/paciente/{id}  ·  400 CALENDARIO_NO_ENCONTRADO
-                        cuerpos en camelCase (A5, S27)
+                        cuerpos en camelCase (A5)
 ```
 
-ms-catering no tiene pacts de consumidor hacia otros servicios. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
+ms-catering no tiene pacts de consumidor hacia otros servicios. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios.
 
 ## 3. Plantilla consumer
 

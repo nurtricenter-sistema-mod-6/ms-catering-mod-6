@@ -9,7 +9,7 @@ Por eso el test principal es uno solo y largo: partirlo en pedazos rompería
 justamente lo que se quiere demostrar, que es la continuidad del estado.
 
 **Sobre las fechas.** Los endpoints de modificación usan el "hoy" del reloj del
-negocio (America/La_Paz, S21) como fecha de solicitud (el cliente no la envía). Para que la regla de los 2 días no
+negocio (America/La_Paz, D7) como fecha de solicitud (el cliente no la envía). Para que la regla de los 2 días no
 haga a los tests depender del día en que se ejecutan, los calendarios de este
 archivo están en **2099**: siempre faltan más de 2 días. El camino de
 "anticipación insuficiente" usa el extremo opuesto, un calendario en **2020**.
@@ -268,7 +268,7 @@ class RelojFijo(Reloj):
 
 
 def _hoy_en_la_paz(anio: int, mes: int, dia: int) -> None:
-    """S21 (INC-20): `verificar-modificacion` toma la fecha de solicitud del reloj del servidor."""
+    """D7: `verificar-modificacion` toma la fecha de solicitud del reloj del servidor."""
     app.dependency_overrides[_get_reloj] = lambda: RelojFijo(
         datetime(anio, mes, dia, 9, 0, tzinfo=ZONA_NEGOCIO)
     )
@@ -303,7 +303,7 @@ async def test_verificar_modificacion_con_un_dia_de_anticipacion_informa_lo_que_
 
 
 async def test_verificar_modificacion_ignora_la_fecha_de_solicitud_que_manda_el_cliente(cliente):
-    # Arrange — S21 (INC-20): el cliente no puede adelantar "hoy"
+    # Arrange — D7: el cliente no puede adelantar "hoy"
     _hoy_en_la_paz(2026, 1, 9)
 
     # Act

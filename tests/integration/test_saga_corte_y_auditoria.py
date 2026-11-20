@@ -1,4 +1,4 @@
-"""Integración de P4 contra PostgreSQL real: saga de catering (S22), corte D-1 (S11) y auditoría (S23).
+"""Integración contra PostgreSQL real: saga de contratación, corte D-1 y auditoría (D8).
 
 Los mensajes entran por `ConsumidorEventos.procesar` con los manejadores reales, así se prueba
 la misma transacción que usa el broker: inbox + agregado + outbox. El aislamiento es el de
@@ -99,7 +99,7 @@ async def _outbox_de(fabrica_sesion, routing_key: str, campo: str, valor: str) -
 
 
 # ---------------------------------------------------------------------------
-# Saga de catering (S22)
+# Saga de contratación
 # ---------------------------------------------------------------------------
 
 async def test_servicio_contratado_persiste_el_calendario_y_publica_creado_con_contrato_id(
@@ -163,7 +163,7 @@ async def test_contrato_anulado_persiste_el_calendario_como_descartado(fabrica_s
 async def test_contrato_anulado_antes_del_servicio_contratado_publica_rechazado(
     fabrica_sesion, reloj_auditoria
 ):
-    # Arrange (decisión 2A, L28): la anulación llega antes que la contratación.
+    # Arrange: la anulación llega antes que la contratación.
     contrato_id, paciente_id = uuid4(), uuid4()
     consumidor = _consumidor(fabrica_sesion)
     await consumidor.procesar("contrato.anulado", _contrato_anulado(contrato_id, paciente_id), str(uuid4()))
@@ -191,14 +191,14 @@ async def test_servicio_contratado_persiste_la_direccion_como_pendiente(fabrica_
         "servicio.contratado", _servicio_contratado(contrato_id, uuid4()), str(uuid4())
     )
 
-    # Assert (INC-3 opción A)
+    # Assert (D6)
     async with fabrica_sesion() as session:
         calendario = await CalendarioEntregaRepositoryImpl(session).obtener_por_contrato(contrato_id)
     assert all(e.direccion.pendiente for e in calendario.entregas)
 
 
 async def test_la_base_rechaza_dos_calendarios_activos_del_mismo_paciente(fabrica_sesion, reloj_auditoria):
-    # Arrange (decisión 5A, L28): I-C3 también la garantiza el índice único parcial.
+    # Arrange: I-C3 también la garantiza el índice único parcial.
     paciente_id = uuid4()
     direccion = DireccionEntrega(direccion="Av. Banzer 123")
     primero, segundo = (
@@ -217,7 +217,7 @@ async def test_la_base_rechaza_dos_calendarios_activos_del_mismo_paciente(fabric
 async def test_la_violacion_real_del_indice_de_calendario_activo_responde_409_calendario_solapado(
     fabrica_sesion, reloj_auditoria
 ):
-    # Arrange (INC-34): el error tal como lo entrega asyncpg, sin dobles, llega al manejador HTTP.
+    # Arrange: el error tal como lo entrega asyncpg, sin dobles, llega al manejador HTTP.
     paciente_id = uuid4()
     direccion = DireccionEntrega(direccion="Av. Banzer 123")
     primero, segundo = (
@@ -247,7 +247,7 @@ async def test_la_violacion_real_del_indice_de_calendario_activo_responde_409_ca
 async def test_una_nueva_direccion_principal_persiste_desmarcando_la_anterior(
     fabrica_sesion, reloj_auditoria
 ):
-    # Arrange (decisión 9A, L28)
+    # Arrange
     calendario = CalendarioEntrega.crear(
         uuid4(), date(2099, 4, 1), date(2099, 4, 15), DireccionEntrega(direccion="Av. Banzer 123")
     )
@@ -269,7 +269,7 @@ async def test_una_nueva_direccion_principal_persiste_desmarcando_la_anterior(
 
 
 # ---------------------------------------------------------------------------
-# Corte D-1 (S11)
+# Corte D-1
 # ---------------------------------------------------------------------------
 
 async def test_registrar_corte_escribe_el_outbox_y_un_segundo_corte_de_la_fecha_falla(
@@ -297,7 +297,7 @@ async def test_registrar_corte_escribe_el_outbox_y_un_segundo_corte_de_la_fecha_
     assert len(nuestras) == 1
     assert nuestras[0]["numero_dia"] == 3
     assert nuestras[0]["direccion_entrega"]["direccion"] == "Por definir"
-    # INC-3 opción A: la dirección que el paciente nunca definió viaja marcada como pendiente.
+    # D6: la dirección que el paciente nunca definió viaja marcada como pendiente.
     assert nuestras[0]["direccion_pendiente"] is True
     with pytest.raises(IntegrityError):
         async with fabrica_sesion() as session, session.begin():
@@ -319,7 +319,7 @@ async def test_corte_sin_entregas_se_registra_sin_publicar(fabrica_sesion, reloj
 
 
 # ---------------------------------------------------------------------------
-# Auditoría (S23)
+# Auditoría (D8)
 # ---------------------------------------------------------------------------
 
 async def test_crear_fija_fecha_de_creacion_y_modificacion_en_calendario_y_entregas(
@@ -403,7 +403,7 @@ async def test_guardar_sin_cambios_no_mueve_la_fecha_de_modificacion(fabrica_ses
 
 
 # ---------------------------------------------------------------------------
-# Job del corte D-1 (S11, S21)
+# Job del corte D-1 (D7)
 # ---------------------------------------------------------------------------
 
 async def test_el_job_del_corte_confirma_una_vez_por_fecha(fabrica_sesion, reloj_auditoria):

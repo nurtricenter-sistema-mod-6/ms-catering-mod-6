@@ -6,7 +6,7 @@ class EstadoCalendario(str, Enum):
     PAUSADO = "PAUSADO"
     COMPLETADO = "COMPLETADO"
     CANCELADO = "CANCELADO"
-    # S22: contrato.anulado (saga de catering) descarta el calendario; terminal y sin evento.
+    # contrato.anulado (saga de contratación) descarta el calendario; terminal y sin evento.
     DESCARTADO = "DESCARTADO"
 
 

@@ -1,4 +1,4 @@
-"""A5 (S27): toda escritura responde 200 con el recurso tal como lo devuelve su GET.
+"""A5: toda escritura responde 200 con el recurso tal como lo devuelve su GET.
 
 Ni 201 ni 204: el cliente no necesita una segunda petición para ver el efecto de la
 primera. Cada test compara el cuerpo de la escritura con el `GET /calendarios/{id}`
@@ -100,7 +100,7 @@ async def test_cancelar_un_calendario_responde_el_calendario_cancelado(cliente):
 
 
 # ---------------------------------------------------------------------------
-# A5 (S27): los nombres JSON en HTTP son camelCase; los eventos siguen M7
+# A5: los nombres JSON en HTTP son camelCase; los eventos siguen M7
 # ---------------------------------------------------------------------------
 
 def _claves(valor) -> set[str]:

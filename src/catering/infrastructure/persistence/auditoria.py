@@ -1,4 +1,4 @@
-"""Fechas de auditoría (S23): `fecha_creacion` y `fecha_modificacion` las fija la persistencia.
+"""Fechas de auditoría (D8): `fecha_creacion` y `fecha_modificacion` las fija la persistencia.
 
 Un `before_flush` de SQLAlchemy las pone con el reloj del negocio (America/La_Paz, -04:00),
 nunca un handler. Las filas hijas (entregas, direcciones habituales, días sin entrega) son

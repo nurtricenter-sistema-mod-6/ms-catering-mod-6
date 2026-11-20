@@ -152,7 +152,7 @@ def test_la_fabrica_de_sesiones_apunta_a_la_base_de_datos_configurada():
 
 
 def test_el_router_inyecta_el_puerto_del_reloj_y_entrega_el_reloj_del_sistema():
-    """S21: el "hoy" del negocio sale de un reloj inyectable (America/La_Paz)."""
+    """D7: el "hoy" del negocio sale de un reloj inyectable (America/La_Paz)."""
     # Act
     anotacion = inspect.signature(calendarios._get_reloj).return_annotation
     reloj = calendarios._get_reloj()

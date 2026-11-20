@@ -94,7 +94,7 @@ async def test_servicio_contratado_de_catering_crea_el_calendario_del_periodo(re
 
 
 async def test_servicio_contratado_con_calendario_activo_publica_rechazo_por_solapamiento(repo):
-    """S22: antes se ignoraba en silencio; ahora la saga recibe calendario.rechazado."""
+    """Saga de contratación: nunca falla en silencio; la saga recibe calendario.rechazado."""
     # Arrange
     paciente_id = uuid4()
     primero = await _calendario_contratado(repo, paciente_id)
@@ -128,12 +128,12 @@ async def test_servicio_contratado_guarda_el_contrato_en_el_calendario(repo):
     [
         ({"duracionDias": 20}, "DURACION_INVALIDA"),
         ({"duracionDias": 0}, "DURACION_INVALIDA"),
-        # Decisión A (L28): solo un entero JSON; ni texto, ni decimales, ni booleanos.
+        # Solo un entero JSON; ni texto, ni decimales, ni booleanos.
         ({"duracionDias": "15"}, "DURACION_INVALIDA"),
         ({"duracionDias": 15.7}, "DURACION_INVALIDA"),
         ({"duracionDias": 15.0}, "DURACION_INVALIDA"),
         ({"duracionDias": True}, "DURACION_INVALIDA"),
-        # Decisión A (L28): fechas fuera del rango del dominio, sin desbordar timedelta.
+        # Fechas fuera del rango del dominio, sin desbordar timedelta.
         ({"fechaInicio": "9999-12-31"}, "FECHA_FUERA_DEL_RANGO_ADMITIDO"),
         ({"fechaInicio": "1999-12-31"}, "FECHA_FUERA_DEL_RANGO_ADMITIDO"),
         ({"duracionDias": "quince"}, "DURACION_INVALIDA"),
@@ -358,7 +358,7 @@ async def test_contrato_sin_tipo_de_servicio_no_toca_el_calendario(repo):
 
 @pytest.mark.parametrize("reaccion", [plan_nutricional_cancelado, plan_nutricional_finalizado])
 async def test_cierre_del_plan_desvincula_el_plan_sin_cerrar_el_calendario(repo, reaccion):
-    # Arrange — REGLAS-MINIMAS D4: the contract, not the plan, governs the calendar lifecycle
+    # Arrange — D4: the contract, not the plan, governs the calendar lifecycle
     paciente_id = uuid4()
     calendario = await _calendario_contratado(repo, paciente_id)
     plan_id = uuid4()
@@ -377,7 +377,7 @@ async def test_cierre_del_plan_desvincula_el_plan_sin_cerrar_el_calendario(repo,
 
 @pytest.mark.parametrize("reaccion", [plan_nutricional_cancelado, plan_nutricional_finalizado])
 async def test_cierre_del_plan_en_camel_case_desvincula_el_plan(repo, reaccion):
-    # Arrange — M7 (INC-16): el consumidor tolera camelCase y snake_case
+    # Arrange — M7: el consumidor tolera camelCase y snake_case
     paciente_id = uuid4()
     calendario = await _calendario_contratado(repo, paciente_id)
     plan_id = uuid4()
@@ -483,7 +483,7 @@ async def test_plan_cancelado_antes_del_contrato_no_se_vincula(repo):
 
 
 async def test_servicio_contratado_con_fecha_ilegible_conserva_el_motivo_original(repo):
-    # Arrange (regresión del verificador, L30: el texto de este motivo no debía cambiar)
+    # Arrange — el texto de este motivo viaja en calendario.rechazado y no cambia
     paciente_id, contrato_id = uuid4(), uuid4()
 
     # Act

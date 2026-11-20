@@ -16,7 +16,7 @@ from catering.domain.model import (
     EstadoCalendario,
     EstadoEntrega,
 )
-import catering.infrastructure.persistence.auditoria  # noqa: F401  (registra el before_flush de S23)
+import catering.infrastructure.persistence.auditoria  # noqa: F401  (registra el before_flush de D8)
 from catering.domain.model.corte import EntregasDelDiaConfirmadas
 from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories import CalendarioEntregaRepository
@@ -45,7 +45,7 @@ def _direccion_from_orm(row: EntregaORM | DireccionHabitualORM) -> DireccionEntr
         zona=row.zona,
         latitud=Decimal(str(row.latitud)) if row.latitud is not None else None,
         longitud=Decimal(str(row.longitud)) if row.longitud is not None else None,
-        # Solo las entregas guardan el estado pendiente (INC-3): una habitual siempre es real.
+        # Solo las entregas guardan el estado pendiente (D6): una habitual siempre es real.
         pendiente=bool(getattr(row, "direccion_pendiente", False)),
     )
 
@@ -130,7 +130,7 @@ def _dir_habitual_to_orm(d: DireccionHabitual) -> DireccionHabitualORM:
     )
 
 
-# El agregado se lee siempre completo: es la frontera de consistencia del BC5.
+# El agregado se lee siempre completo: es la frontera de consistencia del BC.
 # `selectinload` (un SELECT ... IN por colección) en vez de `joinedload`: tres
 # JOIN sobre colecciones multiplican filas (entregas × direcciones × días).
 _EAGER = [
@@ -162,14 +162,14 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
         )
 
     async def registrar_rechazo(self, rechazo: CalendarioRechazado) -> None:
-        # S22: sin agregado que guardar; la respuesta de la saga va al outbox de esta transacción.
+        # Sin agregado que guardar; la respuesta de la saga va al outbox de esta transacción.
         self._al_outbox(rechazo_a_mensaje(rechazo))
 
     async def corte_registrado(self, fecha_entrega: date) -> bool:
         return await self._session.get(CorteEntregasORM, fecha_entrega) is not None
 
     async def registrar_corte(self, corte: EntregasDelDiaConfirmadas) -> None:
-        # S11: la fila del corte y su mensaje van juntos; la PK de la fecha evita un segundo corte.
+        # La fila del corte y su mensaje van juntos; la PK de la fecha evita un segundo corte.
         self._session.add(
             CorteEntregasORM(
                 fecha_entrega=corte.fecha_entrega,

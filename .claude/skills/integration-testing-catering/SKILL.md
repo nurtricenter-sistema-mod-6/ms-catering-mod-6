@@ -1,6 +1,6 @@
 ---
 name: integration-testing-catering
-description: Convenciones de pruebas de integración de ms-catering — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, fechas 2099/2020 por la regla de 2 días, mapeo de errores de dominio a HTTP (S27: 400 para recurso inexistente, 200 con el calendario, camelCase). Úsala al escribir, revisar o depurar cualquier test de tests/integration/.
+description: Convenciones de pruebas de integración de ms-catering — cliente httpx sobre la app FastAPI real, aislamiento por transacción reversible sobre PostgreSQL, fechas 2099/2020 por la regla de 2 días, mapeo de errores de dominio a HTTP (D2/A5: 400 para recurso inexistente, 200 con el calendario, camelCase). Úsala al escribir, revisar o depurar cualquier test de tests/integration/.
 ---
 
 # Convenciones de pruebas de integración — ms-catering
@@ -46,7 +46,7 @@ El router usa `Reloj.hoy_negocio()` (America/La_Paz) como fecha de solicitud; lo
 
 - calendarios en **2099** → siempre hay ≥ 2 días de anticipación;
 - calendarios en **2020** → `ANTICIPACION_INSUFICIENTE` garantizado;
-- **2026** solo en `verificar-modificacion`, con el reloj fijado por `_get_reloj` (la fecha de solicitud la pone el servidor, INC-20).
+- **2026** solo en `verificar-modificacion`, con el reloj fijado por `_get_reloj` (la fecha de solicitud la pone el servidor).
 
 El guardián rechaza cualquier otro año.
 
@@ -73,7 +73,7 @@ Helpers: `cuerpo_calendario()`, `entrega_del()`, `DIRECCION_TRABAJO` (en
 
 ## 5. Mapa de errores a HTTP
 
-Cuerpo de error único (S19): `{"codigo", "mensaje"}`.
+Cuerpo de error único (D2): `{"codigo", "mensaje"}`.
 
 | Excepción / caso | HTTP | `codigo` |
 |---|---|---|
@@ -102,7 +102,7 @@ Cuerpo de error único (S19): `{"codigo", "mensaje"}`.
 | Bug real del servidor | 500 | `ERROR_INTERNO` (mensaje fijo) |
 
 Los códigos y mensajes genéricos (400, 401, 403, 404, 405, 409, 413, 415, 500, 503) son los del
-catálogo común de `REGLAS-MINIMAS.md` §2.2 (D2.1), en `presentation/api/errores_genericos.py`.
+catálogo común D2.1 (resumido en `CLAUDE.md`), en `presentation/api/errores_genericos.py`.
 No hay concurrencia optimista (ninguna columna de versión), así que `CONFLICTO_DE_CONCURRENCIA`
 no aplica.
 
@@ -126,9 +126,8 @@ docker compose exec catering_db psql -U postgres -d db_catering -t -c "SELECT co
 
 ## 7. Postman
 
-La colección propia del servicio se retiró en P8d (decisión L59). Si cambias un endpoint,
-actualiza las peticiones de catering de
-`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
+El servicio no tiene colección propia. Si cambias un endpoint, actualiza las peticiones de
+catering de la colección `NUR-TRICENTER-Defensa`, que vive en el repositorio ms-api-gateway.
 
 ## 8. Errores frecuentes
 

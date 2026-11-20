@@ -4,15 +4,15 @@ Las pruebas unitarias ya comprueban que el dominio lanza la excepción correcta.
 Lo que aquí se verifica es lo que ninguna de ellas puede ver:
 
 1. Que el pipeline de `presentation/api/errores.py` traduce cada excepción de
-   dominio al **status HTTP y al cuerpo `{codigo, mensaje}`** (S19): 400 las reglas
+   dominio al **status HTTP y al cuerpo `{codigo, mensaje}`** (D2): 400 las reglas
    de negocio, la validación de entrada y el recurso inexistente (nunca 422 ni 404), 409.
 2. Que tras un error **no queda nada escrito** en la base — es decir, que el
    `rollback` de `get_db_session` funciona de verdad. Es el equivalente
    integrado del `calendario_repo_mock.guardar.assert_not_awaited()` de las
    unitarias.
 
-La última sección cubre los antiguos **hallazgos** (peticiones que terminaban en
-500): desde S19 todos responden un 4xx con su `codigo`.
+La última sección cubre entradas que podrían terminar en 500: todas responden un 4xx
+con su `codigo`.
 """
 
 from uuid import uuid4
@@ -295,7 +295,7 @@ async def test_crear_calendario_de_un_solo_dia_devuelve_400_duracion_invalida(cl
 
 
 async def test_crear_un_segundo_calendario_activo_del_mismo_paciente_devuelve_409(cliente):
-    """I-C3: antes, dos calendarios activos rompían `GET /calendarios/paciente/{id}`
+    """I-C3: dos calendarios activos romperían `GET /calendarios/paciente/{id}`
     con `MultipleResultsFound` (500)."""
     # Arrange
     paciente_id = str(uuid4())
@@ -317,7 +317,7 @@ async def test_crear_un_segundo_calendario_activo_del_mismo_paciente_devuelve_40
 
 
 # ---------------------------------------------------------------------------
-# Antiguos hallazgos: ya no terminan en 500
+# Entradas que podrían terminar en 500: responden un 4xx
 # ---------------------------------------------------------------------------
 
 async def test_asignar_una_direccion_habitual_inexistente_devuelve_400_y_no_cambia_la_entrega(

@@ -1,6 +1,6 @@
 """Pruebas del Aggregate Root `CalendarioEntrega`.
 
-Es el corazón del BC5. Protege, **dentro del agregado**, las reglas de las HU:
+Es el corazón del BC4. Protege, **dentro del agregado**, las reglas de las HU:
 
 - HU-26 cambiar la dirección de un día      → `cambiar_direccion_entrega`
 - HU-27 marcar un día sin entrega           → `marcar_dia_sin_entrega`
@@ -113,7 +113,7 @@ def test_crear_sin_plan_nutricional_deja_la_referencia_en_none(construir_calenda
 
 
 def test_crear_con_inicio_igual_a_fin_lanza_duracion_invalida(direccion_domicilio):
-    """T17 (S17): antes generaba un calendario de un día; ahora I-C1 exige 15 o 30 días."""
+    """I-C1: un calendario de un día no es válido; exige 15 o 30 días."""
     # Act / Assert
     with pytest.raises(DuracionInvalidaError):
         CalendarioEntrega.crear(
@@ -125,8 +125,8 @@ def test_crear_con_inicio_igual_a_fin_lanza_duracion_invalida(direccion_domicili
 
 
 def test_crear_con_fin_anterior_al_inicio_lanza_fechas_invalidas(direccion_domicilio):
-    """T17 (S17): el hallazgo anterior (calendario ACTIVO sin entregas que la base rechazaba
-    con un 500) queda cerrado: el dominio lo rechaza con FECHAS_INVALIDAS (I-C2)."""
+    """I-C2: un calendario ACTIVO sin entregas no llega a la base: el dominio lo rechaza con
+    FECHAS_INVALIDAS."""
     # Act / Assert
     with pytest.raises(FechasInvalidasError):
         CalendarioEntrega.crear(
@@ -509,7 +509,7 @@ def test_el_nombre_de_una_direccion_habitual_distingue_mayusculas(
 def test_registrar_una_nueva_direccion_principal_desmarca_la_anterior(
     construir_calendario, direccion_domicilio, direccion_trabajo
 ):
-    """I-C4 (decisión A, L28): el calendario tiene a lo sumo una dirección habitual principal."""
+    """I-C4: el calendario tiene a lo sumo una dirección habitual principal."""
     # Arrange
     calendario = construir_calendario()
     calendario.registrar_direccion_habitual("domicilio", direccion_domicilio, es_principal=True)

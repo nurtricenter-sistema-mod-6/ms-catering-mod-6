@@ -120,7 +120,7 @@ def test_con_auth_deshabilitada_no_exige_token(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# S2 — autenticación activada por defecto; S19 — códigos del cuerpo de error
+# S2 — autenticación activada por defecto; D2 — códigos del cuerpo de error
 # ---------------------------------------------------------------------------
 
 def test_la_configuracion_por_defecto_activa_la_autenticacion(monkeypatch):
@@ -166,7 +166,7 @@ def test_sin_autenticar_el_usuario_actual_es_none():
 
 
 # ---------------------------------------------------------------------------
-# S4 — pertenencia por el claim `paciente_id` (INC-2, opción A)
+# S4 — pertenencia por el claim `paciente_id`
 # ---------------------------------------------------------------------------
 
 PACIENTE_ID = UUID("55555555-5555-4555-8555-555555555555")
@@ -217,7 +217,7 @@ def test_admin_sobre_cualquier_recurso_pasa_la_verificacion():
 @pytest.mark.parametrize("rol", [["admin"], {"nombre": "admin"}, 1, None])
 @pytest.mark.parametrize("metodo", ["GET", "POST"])
 def test_claim_rol_que_no_es_texto_devuelve_403(rol, metodo):
-    # Act / Assert (decisión A, L28: un token firmado con un rol malformado no es un 500)
+    # Act / Assert (un token firmado con un rol malformado no es un 500)
     with pytest.raises(ErrorHttp) as error:
         dependencia(_request(metodo), _credenciales(rol=rol))
     assert error.value.status_code == 403
@@ -225,7 +225,7 @@ def test_claim_rol_que_no_es_texto_devuelve_403(rol, metodo):
 
 
 # ---------------------------------------------------------------------------
-# S27 (D2.1) — 401 y 403 con el mensaje fijo del catálogo común
+# D2.1 — 401 y 403 con el mensaje fijo del catálogo común
 # ---------------------------------------------------------------------------
 
 MENSAJE_401 = "Se requiere un token válido emitido por el API Gateway."

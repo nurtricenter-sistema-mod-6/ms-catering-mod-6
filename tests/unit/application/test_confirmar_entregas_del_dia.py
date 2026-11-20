@@ -1,4 +1,4 @@
-"""T11 (S11, S21): corte D-1 — `entregas_del_dia.confirmadas` en la víspera, después de la hora de corte de La Paz."""
+"""Corte D-1 (D7) — `entregas_del_dia.confirmadas` en la víspera, después de la hora de corte de La Paz."""
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import uuid4
 
@@ -172,7 +172,7 @@ async def test_el_corte_lee_el_reloj_una_sola_vez_aunque_cruce_la_medianoche(cal
 async def test_antes_de_la_hora_de_corte_sin_el_corte_de_hoy_lo_recupera(
     calendario_repo_mock, construir_calendario
 ):
-    # Arrange (decisión 6A, L28: el servicio estuvo caído desde la hora de corte hasta medianoche)
+    # Arrange (el servicio estuvo caído desde la hora de corte hasta medianoche)
     calendario = construir_calendario()
     calendario_repo_mock.corte_registrado.return_value = False
     calendario_repo_mock.listar_con_entregas_en_fecha.return_value = [calendario]

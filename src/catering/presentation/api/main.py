@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
                 settings.rabbitmq_cola,
                 MANEJADORES,
             ),
-            # S11: corte D-1 en la víspera, desde la hora de corte de La Paz (S21).
+            # Corte D-1 en la víspera, desde la hora de corte de La Paz.
             TareaCorteEntregas(
                 AsyncSessionFactory,
                 RelojSistema(),
@@ -71,15 +71,15 @@ app = FastAPI(
     title="ms-catering — NUR-TRICENTER",
     version="0.2.0",
     lifespan=lifespan,
-    # L50 #20: `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (S27).
+    # `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
     redirect_slashes=False,
 )
 
-# ── Exception handlers (S19: cuerpo {codigo, mensaje}) ─────────────────────────
+# ── Exception handlers (D2: cuerpo {codigo, mensaje}) ─────────────────────────
 
 registrar_manejadores_de_errores(app)
 
-# 413 y 415 antes de llegar al endpoint (S27, D2.1).
+# 413 y 415 antes de llegar al endpoint (D2.1).
 app.add_middleware(LimitesDeSolicitud, max_bytes=settings.max_tamano_solicitud_bytes)
 
 

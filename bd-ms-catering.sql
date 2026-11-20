@@ -1,5 +1,5 @@
 -- =============================================================================
--- SCRIPT DE BASE DE DATOS: ms-catering (BC5 – Gestión de Catering)
+-- SCRIPT DE BASE DE DATOS: ms-catering (BC4 – Gestión de Catering)
 -- Sistema: NUR-TRICENTER – Sistema Integral de Gestión Nutricional
 -- Base de datos: db_catering
 --

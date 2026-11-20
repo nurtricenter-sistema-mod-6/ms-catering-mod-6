@@ -1,4 +1,4 @@
-"""Catálogo común de códigos y mensajes genéricos (REGLAS-MINIMAS §2.2, D2.1).
+"""Catálogo común de códigos y mensajes genéricos (D2.1).
 
 Son idénticos en todos los servicios del sistema: el cliente interpreta `codigo` y puede
 mostrar `mensaje` sin depender de qué servicio respondió. Un error de negocio tiene su

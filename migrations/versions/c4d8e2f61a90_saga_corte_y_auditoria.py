@@ -1,4 +1,4 @@
-"""saga de catering, corte D-1 y fechas de auditoria (P4: S11, S22, S23)
+"""saga de catering, corte D-1 y fechas de auditoria
 
 Revision ID: c4d8e2f61a90
 Revises: 9b3f5c2e8a71
@@ -6,7 +6,7 @@ Create Date: 2026-11-06 12:00:00.000000
 
 Aditiva: no borra columnas ni filas.
 - calendarios_entrega.contrato_id (nullable) con índice único parcial: un calendario por contrato.
-- Estado DESCARTADO admitido por el CHECK (S22: contrato.anulado).
+- Estado DESCARTADO admitido por el CHECK (contrato.anulado).
 - fecha_creacion / fecha_modificacion (timestamptz) en calendarios_entrega, entregas,
   direcciones_habituales y dias_sin_entrega; las filas existentes se completan desde
   created_at / updated_at del calendario. created_at y updated_at se conservan (legado).

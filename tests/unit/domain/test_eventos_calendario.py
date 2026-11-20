@@ -188,7 +188,7 @@ def test_desvincular_plan_nutricional_lo_quita_del_calendario_y_de_las_entregas_
     # Act
     calendario.desvincular_plan_nutricional(plan_id)
 
-    # Assert — the calendar stays active: its lifecycle belongs to the contract (REGLAS-MINIMAS D4)
+    # Assert — the calendar stays active: its lifecycle belongs to the contract (D4)
     assert calendario.plan_nutricional_id is None
     assert all(e.plan_nutricional_id is None for e in calendario.entregas)
     assert calendario.estado == EstadoCalendario.ACTIVO

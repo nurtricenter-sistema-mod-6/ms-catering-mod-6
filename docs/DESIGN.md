@@ -1,9 +1,8 @@
 # ms-catering — Diseño
 
 BC4 (Catering — calendario de entrega) · Python 3.12, FastAPI, SQLAlchemy async, aio-pika, PostgreSQL 15, uv · puerto host 8020 (contenedor 8000).
-Última verificación contra el código: commit `7ae0173` (rama `feat/plan-adecuacion`).
 
-> La numeración BC1–BC6 es la de `../../../CLAUDE.md` §2 (catering = BC4), la misma que usan el `CLAUDE.md` y el `README.md` del servicio (K1).
+> Numeración del sistema: BC1 pacientes y evaluación, BC2 plan nutricional, BC3 contratos y facturación, BC4 catering, BC5 producción, BC6 logística (K1).
 
 ## Índice
 
@@ -35,9 +34,9 @@ BC4 (Catering — calendario de entrega) · Python 3.12, FastAPI, SQLAlchemy asy
 
 ms-catering administra el **Calendario de entrega** de cada paciente: el período contratado (15 o 30 días), una **Entrega** por día, las direcciones donde el paciente quiere recibir su alimentación y los cambios que puede pedir con al menos 2 días de anticipación. Además:
 
-- responde a la saga de contratación de catering de ms-contratos (`calendario.creado` / `calendario.rechazado`, S22);
-- en la víspera de cada entrega publica el **corte D-1** (`entregas_del_dia.confirmadas`, S11) para que producción prepare el día;
-- repone un día al final del período cuando una incidencia de logística es imputable a la empresa (S17).
+- responde a la saga de contratación de catering de ms-contratos (`calendario.creado` / `calendario.rechazado`);
+- en la víspera de cada entrega publica el **corte D-1** (`entregas_del_dia.confirmadas`) para que producción prepare el día;
+- repone un día al final del período cuando una incidencia de logística es imputable a la empresa.
 
 No emite facturas, no produce alimentos ni arma rutas: eso es de BC3, BC5 y BC6.
 
@@ -49,7 +48,7 @@ No emite facturas, no produce alimentos ni arma rutas: eso es de BC3, BC5 y BC6.
 | Rol en el context map | Productor de `calendario.*`, `direccion_entrega.cambiada`, `dia_sin_entrega.marcado`, `dia_reposicion.agregado` y `entregas_del_dia.confirmadas`; consumidor de eventos de contratos, plan nutricional y logística |
 | Upstream (de quien consume) | BC3 contratos (`servicio.contratado`, `contrato.*`), BC2 plan nutricional (`plan_nutricional.*`), BC6 logística (`incidencia_entrega.registrada`) |
 | Downstream (quién lo consume) | BC3 contratos (saga), BC5 producción (corte D-1, dirección), BC6 logística (cancelación); la app del paciente consume su API por el gateway |
-| Ruta del gateway | `/catering/**` (`ms-api-gateway/MsApiGateway/appsettings.json`); el gateway quita el prefijo |
+| Ruta del gateway | `/catering/**`; el gateway quita el prefijo |
 | Nombre en Consul (H1) | `ms-catering` (`SERVICIO_NOMBRE`) |
 | Puertos | 8020 en el host, 8000 en el contenedor |
 
@@ -64,7 +63,7 @@ No emite facturas, no produce alimentos ni arma rutas: eso es de BC3, BC5 y BC6.
 | Día de reposición | Entrega agregada al final del período por una incidencia imputable a la empresa |
 | Anticipación mínima | 2 días entre la fecha de solicitud (hoy en La Paz) y la entrega que se modifica |
 | Corte D-1 | Confirmación en la víspera de las entregas de mañana para producción |
-| Dirección pendiente | Estado explícito de una dirección que el paciente nunca definió (INC-3 opción A) |
+| Dirección pendiente | Estado explícito de una dirección que el paciente nunca definió (D6) |
 | Plan nutricional vigente | Plan del paciente recordado localmente para vincularlo al calendario |
 
 ## 4. Historias de usuario / casos de uso
@@ -86,7 +85,7 @@ No emite facturas, no produce alimentos ni arma rutas: eso es de BC3, BC5 y BC6.
 
 ## 5. Modelo de dominio
 
-El dominio es Python puro (`src/catering/domain/`): no importa ORM, web ni broker (A2). Un solo agregado, **`CalendarioEntrega`**, que se carga y se guarda completo.
+El dominio es Python puro (`src/catering/domain/`): no importa ORM, web ni broker (A1). Un solo agregado, **`CalendarioEntrega`**, que se carga y se guarda completo.
 
 ```mermaid
 classDiagram
@@ -153,7 +152,7 @@ classDiagram
 | — | La cancelación solo cancela en cascada las entregas `PROGRAMADA` (respeta `SIN_ENTREGA` y `ENTREGADA`) | — | `cancelar_calendario`, `descartar` |
 | — | Un calendario no activo no admite cambios → `CALENDARIO_INACTIVO` | — | `_verificar_activo` |
 | — | Desvincular un plan que no es el vinculado (evento tardío) no hace nada | — | `desvincular_plan_nutricional` |
-| — | La dirección que nadie definió es `pendiente=True`, nunca un dato inventado (D6, INC-3) | — | `DireccionEntrega.pendiente_de_definir` |
+| — | La dirección que nadie definió es `pendiente=True`, nunca un dato inventado (D6) | — | `DireccionEntrega.pendiente_de_definir` |
 
 Los códigos de error son únicos por caso (un código, un caso) y viven en `domain/exceptions/catering_exceptions.py`.
 
@@ -206,7 +205,7 @@ Los eventos de dominio (`domain/model/eventos.py`) son `dataclass` inmutables co
 
 ## 9. Integración con otros contextos
 
-El catálogo de contratos vive en [`../../../ESTADO-IMPLEMENTACION.md`](../../../ESTADO-IMPLEMENTACION.md) §5 (y §5.1 para la saga y el corte D-1). Aquí solo se describe lo que hace este servicio con cada evento.
+El catálogo de eventos de integración del sistema (§5, y §5.1 para la saga de contratación y el corte D-1) manda sobre los contratos (G1, G2). Aquí se describe lo que hace este servicio con cada evento.
 
 ### Eventos publicados
 
@@ -214,9 +213,9 @@ Traductor único: `infrastructure/messaging/eventos_integracion.py` (`a_mensaje`
 
 | Routing key | Origen | Notas del servicio |
 |---|---|---|
-| `calendario.creado` | `CalendarioEntregaCreado` | Lleva `contrato_id` (null si lo creó un admin por REST, INC-4) y `direccion_pendiente` |
-| `calendario.rechazado` | `servicio_contratado` | `motivo_codigo` = código del error de dominio; el texto de `FECHA_INICIO_ILEGIBLE` no cambia (L30) |
-| `direccion_entrega.cambiada` | `DireccionEntregaCambiada` | `nombre_direccion_habitual` es opcional: solo viaja con `origen = DIRECCION_HABITUAL` (INC-14) |
+| `calendario.creado` | `CalendarioEntregaCreado` | Lleva `contrato_id` (null si lo creó un admin por REST) y `direccion_pendiente` |
+| `calendario.rechazado` | `servicio_contratado` | `motivo_codigo` = código del error de dominio; el texto de `FECHA_INICIO_ILEGIBLE` no cambia: lo leen otros servicios |
+| `direccion_entrega.cambiada` | `DireccionEntregaCambiada` | `nombre_direccion_habitual` es opcional: solo viaja con `origen = DIRECCION_HABITUAL` |
 | `dia_sin_entrega.marcado` | `DiaSinEntregaMarcado` | Informativo (M8) |
 | `dia_reposicion.agregado` | `DiaReposicionAgregado` | Informativo (M8): auditoría; la fecha nueva ya viaja en el corte D-1 |
 | `calendario.cancelado` | `CalendarioEntregaCancelado` | |
@@ -235,7 +234,7 @@ Los manejadores están en `infrastructure/messaging/manejadores.py` (`REACCIONES
 | `contrato.completado` | `completar_calendario` | Completa el calendario activo del paciente |
 | `plan_nutricional.creado` | `plan_nutricional_creado` | Recuerda el plan del paciente (`planes_nutricionales_conocidos`) y lo vincula al calendario activo y a sus entregas `PROGRAMADA` |
 | `plan_nutricional.cancelado`, `plan_nutricional.finalizado` | `desvincular_plan` | Olvida el plan y lo desvincula; el calendario sigue activo (lo rige el contrato) |
-| `incidencia_entrega.registrada` | `incidencia_entrega_registrada` | Solo si `motivo` ∈ `MOTIVOS_IMPUTABLES_A_LA_EMPRESA` (hoy `PAQUETE_DANADO`): agrega un día de reposición (S17). Otro motivo no hace nada |
+| `incidencia_entrega.registrada` | `incidencia_entrega_registrada` | Solo si `motivo` ∈ `MOTIVOS_IMPUTABLES_A_LA_EMPRESA` (hoy `PAQUETE_DANADO`): agrega un día de reposición. Otro motivo no hace nada |
 
 ### Idempotencia, tolerancia de estilos y réplicas
 
@@ -261,7 +260,7 @@ Forma canónica de un caso de uso de modificación: `obtener_por_id` → si es `
 
 ## 11. API REST
 
-Autenticación por defecto (S2/S8): todo el router de calendarios exige JWT; solo `/health` es anónimo. El token lo emite el gateway; el servicio lo vuelve a validar (HS256, `iss`, `aud`, `sub` y `exp` obligatorios). Roles en el claim `rol`: debe ser un **texto** (una lista u objeto → 403). Pertenencia (S4, INC-2 opción A): con rol `paciente`, el claim `paciente_id` debe coincidir con el del calendario; sin el claim, o con uno mal formado, 403. Admin y nutricionista no tienen restricción de pertenencia.
+Autenticación por defecto (S2/S8): todo el router de calendarios exige JWT; solo `/health` es anónimo. El token lo emite el gateway; el servicio lo vuelve a validar (HS256, `iss`, `aud`, `sub` y `exp` obligatorios). Roles en el claim `rol`: debe ser un **texto** (una lista u objeto → 403). Pertenencia (S4): con rol `paciente`, el claim `paciente_id` debe coincidir con el del calendario; sin el claim, o con uno mal formado, 403. Admin y nutricionista no tienen restricción de pertenencia.
 
 Roles base del router: lectura (`GET`) = `admin`, `paciente`, `nutricionista`; escritura (`POST`, `PATCH`, `DELETE`) = `admin`, `paciente`. Los endpoints marcados «admin» añaden una segunda dependencia que exige `admin` en lectura y escritura.
 
@@ -287,7 +286,7 @@ Toda escritura responde **200 con el calendario completo** tal como lo devuelve 
 Notas:
 
 - `fecha_entrega` de `/verificar-modificacion` es un parámetro de consulta con ese nombre (snake_case) tal como lo declara el router.
-- La `fecha_solicitud` de las modificaciones y de `/verificar-modificacion` **no la manda el cliente**: sale de `Reloj.hoy_negocio()` (La Paz) inyectado en el router (S21). Si el cliente la envía en la query, se ignora (INC-20): la consulta y el PATCH responden igual sobre la regla de 2 días.
+- La `fecha_solicitud` de las modificaciones y de `/verificar-modificacion` **no la manda el cliente**: sale de `Reloj.hoy_negocio()` (La Paz) inyectado en el router (D7). Si el cliente la envía en la query, se ignora: la consulta y el PATCH responden igual sobre la regla de 2 días.
 - La pertenencia de las modificaciones se comprueba antes del comando (`_exigir_pertenencia`); el orden de `_cargar_calendario` es: token de paciente sin `paciente_id` válido → 403; calendario inexistente → 400 `CALENDARIO_NO_ENCONTRADO`; calendario de otro paciente → 403.
 - Los cuerpos: `CrearCalendarioRequest {pacienteId, fechaInicio, fechaFin, direccionInicial{direccion, referencia?, zona?}, planNutricionalId?}`, `CambiarDireccionRequest {nuevaDireccion}`, `MarcarSinEntregaRequest {motivo?}`, `AsignarDireccionHabitualRequest {nombreDireccion}`, `RegistrarDireccionHabitualRequest {nombre, direccion, esPrincipal}` (`presentation/api/schemas/schemas.py`). `ModeloEntrada` solo acepta nombres camelCase.
 - Respuestas: `CalendarioResponse` incluye `contratoId`, `totalDias`, `planNutricionalId`, `entregas[]` (con `direccionPendiente`, `tieneEtiqueta`), `direccionesHabituales[]`, `fechaCreacion` y `fechaModificacion` (UTC-4, `-04:00`).
@@ -300,7 +299,7 @@ Notas:
 
 ## 12. Flujos principales
 
-### Saga de contratación de catering (S22)
+### Saga de contratación de catering
 
 ```mermaid
 sequenceDiagram
@@ -348,7 +347,7 @@ sequenceDiagram
 
 El commit de la sesión ocurre **antes** de enviar la respuesta (`Depends(get_db_session, scope="function")`), así un fallo de la base no llega al cliente como 200.
 
-### Corte D-1 (S11)
+### Corte D-1
 
 ```mermaid
 sequenceDiagram
@@ -365,13 +364,13 @@ sequenceDiagram
 
 Quedan fuera del corte los días `SIN_ENTREGA`, las entregas `CANCELADA` y los calendarios no activos. Las entregas se ordenan por `(paciente_id, entrega_id)`; `numero_dia` es `(fecha - fecha_inicio) + 1`.
 
-### Día de reposición (S17)
+### Día de reposición
 
 `incidencia_entrega.registrada` con `motivo = PAQUETE_DANADO` → `agregar_dia_reposicion`: crea una entrega `PROGRAMADA` en `fecha_fin + 1` con la dirección de la última entrega y el plan vinculado, extiende `fecha_fin` un día y emite `dia_reposicion.agregado`. La fecha nueva viaja después en el corte D-1.
 
 ## 13. Catálogo de errores
 
-Todo error responde `{ "codigo": "...", "mensaje": "..." }` (S19). Los códigos y mensajes genéricos son los de [`../../../REGLAS-MINIMAS.md`](../../../REGLAS-MINIMAS.md) §2.2 (D2.1), implementados en `presentation/api/errores_genericos.py`. El status de cada código de dominio sale de una sola tabla, `STATUS_POR_CODIGO` (`presentation/api/errores.py`); lo que no figure allí es 400.
+Todo error responde `{ "codigo": "...", "mensaje": "..." }` (D2). Los códigos y mensajes genéricos son los del catálogo común D2.1 (`CLAUDE.md`), implementados en `presentation/api/errores_genericos.py`. El status de cada código de dominio sale de una sola tabla, `STATUS_POR_CODIGO` (`presentation/api/errores.py`); lo que no figure allí es 400.
 
 ### Códigos propios
 
@@ -396,7 +395,7 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }` (S19). Los códigos 
 
 ### Genéricos que este servicio produce
 
-`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `CONFLICTO_DE_DATOS` (`IntegrityError` de una restricción sin código de negocio; INC-34: la violación de `uq_calendarios_paciente_activo` responde 409 `CALENDARIO_SOLAPADO` y la de `uq_direcciones_calendario_nombre`, 409 `DIRECCION_HABITUAL_DUPLICADA`, cada una con mensaje fijo), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401), `ACCESO_DENEGADO` (403), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo).
+`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `CONFLICTO_DE_DATOS` (`IntegrityError` de una restricción sin código de negocio; la violación de `uq_calendarios_paciente_activo` responde 409 `CALENDARIO_SOLAPADO` y la de `uq_direcciones_calendario_nombre`, 409 `DIRECCION_HABITUAL_DUPLICADA`, cada una con mensaje fijo), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401), `ACCESO_DENEGADO` (403), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo).
 
 Reglas de mapeo: un `ValueError` del dominio (p. ej. dirección vacía) → `VALOR_INVALIDO` sin el texto original; un UUID inválido en ruta o query → `ID_INVALIDO`; cualquier otro campo inválido → `SOLICITUD_INVALIDA` con el nombre del campo. No se usa 422.
 
@@ -418,9 +417,9 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 
 **Agregado completo.** Las colecciones de `CalendarioEntregaORM` son `lazy="raise"`; toda lectura pasa por `_EAGER` (`selectinload`) y nunca se usa `session.get()` para el agregado. Las colecciones se leen con orden explícito (`fecha`, `(fecha_creacion, id)`).
 
-**Auditoría (S23).** `fecha_creacion` y `fecha_modificacion` (`timestamptz`) las fija `infrastructure/persistence/auditoria.py` en un `before_flush`, con el reloj de La Paz; el handler nunca las toca. Una fila hija modificada, creada o borrada también mueve la `fecha_modificacion` del calendario. Guardar sin cambios no mueve ninguna fecha. En HTTP se devuelven en UTC-4 con `-04:00` (`presentation/api/schemas/mappers.py`). `created_at` y `updated_at` de `calendarios_entrega` son legado anterior a S23 y no se usan.
+**Auditoría (D8).** `fecha_creacion` y `fecha_modificacion` (`timestamptz`) las fija `infrastructure/persistence/auditoria.py` en un `before_flush`, con el reloj de La Paz; el handler nunca las toca. Una fila hija modificada, creada o borrada también mueve la `fecha_modificacion` del calendario. Guardar sin cambios no mueve ninguna fecha. En HTTP se devuelven en UTC-4 con `-04:00` (`presentation/api/schemas/mappers.py`). `created_at` y `updated_at` de `calendarios_entrega` son columnas heredadas y no se usan.
 
-**Concurrencia.** No hay columna de versión ni `xmin`. La base garantiza un calendario activo por paciente y un calendario por contrato (índices únicos parciales). Una `IntegrityError` en un endpoint responde 409 con el código de la regla cuando la restricción la respalda (`uq_calendarios_paciente_activo` → `CALENDARIO_SOLAPADO`, `uq_direcciones_calendario_nombre` → `DIRECCION_HABITUAL_DUPLICADA`, INC-34) y 409 `CONFLICTO_DE_DATOS` en cualquier otro caso.
+**Concurrencia.** No hay columna de versión ni `xmin`. La base garantiza un calendario activo por paciente y un calendario por contrato (índices únicos parciales). Una `IntegrityError` en un endpoint responde 409 con el código de la regla cuando la restricción la respalda (`uq_calendarios_paciente_activo` → `CALENDARIO_SOLAPADO`, `uq_direcciones_calendario_nombre` → `DIRECCION_HABITUAL_DUPLICADA`) y 409 `CONFLICTO_DE_DATOS` en cualquier otro caso.
 
 **Migraciones** (cadena lineal):
 
@@ -429,8 +428,8 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `126a03743ded` | Esquema inicial |
 | `7c1e2a9b4d10` | Outbox e inbox |
 | `9b3f5c2e8a71` | Planes nutricionales conocidos |
-| `c4d8e2f61a90` | Saga, corte D-1 y fechas de auditoría (P4: S11, S22, S23) |
-| `d7a1f3b9c2e4` | Dirección pendiente, contratos anulados y un calendario activo por paciente (P4, L28) |
+| `c4d8e2f61a90` | Saga, corte D-1 y fechas de auditoría |
+| `d7a1f3b9c2e4` | Dirección pendiente, contratos anulados y un calendario activo por paciente |
 
 ## 15. Plan de pruebas
 
@@ -445,25 +444,25 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 - **Integración**: cero mocks, aislamiento por transacción reversible (`create_savepoint`), sin `TRUNCATE`/`DELETE`/`DROP`; `test_convenciones_del_entorno.py` es el guardián.
 - **Contratos**: el único pact vigente es `pacts/app-paciente-ms-catering.json` (consumer `app-paciente`, provider `ms-catering`, con autenticación activada).
 - Tests destacados: `tests/integration/test_saga_corte_y_auditoria.py` (saga, corte D-1, auditoría), `test_consumidor_inbox_dlq.py` (inbox y DLQ), `test_errores_y_seguridad.py` (401/403/413/415/400), `test_respuestas_api.py` (camelCase y 200 con cuerpo).
-- E2E del sistema y colección Postman: `ms-api-gateway/pruebas/flujo-e2e.ps1` y `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
+- E2E del sistema y colección Postman `NUR-TRICENTER-Defensa`: viven en el repositorio ms-api-gateway.
 
 ## 16. Trazabilidad
 
 | Regla | Código | Test principal |
 |---|---|---|
-| I-C1 duración 15/30 (RN-01b, S17) | `calendario_entrega.py` (`DURACIONES_PERMITIDAS`) | `tests/unit/domain/test_calendario_creacion_y_saga.py` |
+| I-C1 duración 15/30 (RN-01b) | `calendario_entrega.py` (`DURACIONES_PERMITIDAS`) | `tests/unit/domain/test_calendario_creacion_y_saga.py` |
 | I-C2 rango de fechas | `calendario_entrega.py` (`_verificar_rango_del_dominio`) | `tests/unit/domain/test_calendario_creacion_y_saga.py` |
 | I-C3 un calendario activo | `calendario_entrega.py`, `orm_models.py` (`uq_calendarios_paciente_activo`) | `tests/unit/domain/test_calendario_creacion_y_saga.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
 | I-C4 habitual principal única | `calendario_entrega.py` | `tests/unit/domain/test_calendario_entrega.py` |
 | Anticipación de 2 días | `value_objects.py`, `calendario_entrega.py` | `tests/unit/domain/test_value_objects.py`, `test_calendario_entrega.py`, `test_catering_services.py` |
 | S2 autenticación por defecto, S3 roles | `security.py`, `main.py`, `calendarios.py` | `tests/unit/presentation/test_security.py`, `tests/integration/test_errores_y_seguridad.py` |
 | S4 pertenencia por `paciente_id` | `security.py` (`verificar_pertenencia`), `calendarios.py` | `tests/unit/presentation/test_security.py`, `tests/integration/test_errores_y_seguridad.py` |
-| S11 corte D-1 | `corte.py`, `confirmar_entregas_del_dia.py`, `corte_entregas.py` | `tests/unit/application/test_confirmar_entregas_del_dia.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
-| S17 día de reposición | `calendario_entrega.py` (`agregar_dia_reposicion`), `manejadores.py` | `tests/unit/domain/test_eventos_calendario.py`, `tests/unit/infrastructure/test_manejadores.py` |
-| S21 reloj La Paz | `application/reloj.py`, `infrastructure/reloj.py` | `tests/unit/infrastructure/test_reloj.py` |
-| S22 saga | `manejadores.py`, `eventos_integracion.py` | `tests/unit/infrastructure/test_manejadores.py`, `test_eventos_integracion.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
-| S23 fechas de auditoría | `auditoria.py`, `mappers.py` | `tests/unit/presentation/test_mappers_auditoria.py`, `tests/integration/test_auditoria_api.py` |
-| S27 errores y respuestas (A5, D2, D2.1) | `errores.py`, `errores_genericos.py`, `limites.py`, `schemas.py` | `tests/unit/presentation/test_exception_handlers.py`, `test_limites.py`, `tests/integration/test_respuestas_api.py` |
+| Corte D-1 | `corte.py`, `confirmar_entregas_del_dia.py`, `corte_entregas.py` | `tests/unit/application/test_confirmar_entregas_del_dia.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
+| Día de reposición (D5) | `calendario_entrega.py` (`agregar_dia_reposicion`), `manejadores.py` | `tests/unit/domain/test_eventos_calendario.py`, `tests/unit/infrastructure/test_manejadores.py` |
+| D7 reloj La Paz | `application/reloj.py`, `infrastructure/reloj.py` | `tests/unit/infrastructure/test_reloj.py` |
+| Saga de contratación | `manejadores.py`, `eventos_integracion.py` | `tests/unit/infrastructure/test_manejadores.py`, `test_eventos_integracion.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
+| D8 fechas de auditoría | `auditoria.py`, `mappers.py` | `tests/unit/presentation/test_mappers_auditoria.py`, `tests/integration/test_auditoria_api.py` |
+| Errores y respuestas (A5, D2, D2.1) | `errores.py`, `errores_genericos.py`, `limites.py`, `schemas.py` | `tests/unit/presentation/test_exception_handlers.py`, `test_limites.py`, `tests/integration/test_respuestas_api.py` |
 | M2–M3 DLX, DLQ y reintento | `consumidor.py` (`decidir`) | `tests/unit/infrastructure/test_consumidor.py`, `tests/integration/test_consumidor_inbox_dlq.py` |
 | M4 outbox | `calendario_repository_impl.py`, `outbox_relay.py` | `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
 | M5 inbox | `consumidor.py`, `EventoProcesadoORM` | `tests/integration/test_consumidor_inbox_dlq.py` |
@@ -498,7 +497,7 @@ uv run alembic upgrade head             # el esquema lo crea Alembic, no el comp
 uv run fastapi dev main.py              # API en el host, docs en /docs
 ```
 
-En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea `../../ms-api-gateway` (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `ms-api-gateway/docker-compose.sistema.yml`.
+En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del gateway.
 
 Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ rechaza la nueva declaración (`PRECONDITION_FAILED`): en desarrollo hay que borrarla una vez.
 
@@ -508,19 +507,19 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 |---|---|
 | Un solo agregado `CalendarioEntrega`, cargado y guardado completo | Es la frontera de consistencia; `lazy="raise"` hace fallar pronto cualquier carga olvidada |
 | El constructor rehidrata sin validar; `crear` valida | Los tests construyen calendarios cortos con `construir_calendario`; las reglas de creación viven en un solo lugar |
-| `fecha_solicitud` la fija el servidor (`Reloj`) | S21: el cliente no puede adelantar «hoy»; los tests inyectan un reloj fijo |
+| `fecha_solicitud` la fija el servidor (`Reloj`) | D7: el cliente no puede adelantar «hoy»; los tests inyectan un reloj fijo |
 | Error de recurso inexistente → 400 con código propio | D2: el 404 queda solo para un path que no existe |
-| Todo éxito es 200 con cuerpo (A5, S27) | Una escritura devuelve el calendario como su GET; se relee después del comando para traer las fechas de auditoría |
+| Todo éxito es 200 con cuerpo (A5) | Una escritura devuelve el calendario como su GET; se relee después del comando para traer las fechas de auditoría |
 | HTTP en camelCase y eventos en snake_case | M7: cada productor conserva su estilo; los consumidores toleran ambos |
 | Commit antes de responder (`scope="function"`) | Un fallo de la base nunca llega al cliente como 200 |
 | 413/415 en un middleware ASGI propio (`LimitesDeSolicitud`) | Corta con `Content-Length` sin leer el cuerpo y cuenta bytes si llega por partes |
-| Corte D-1 con recuperación del día de hoy (decisión 6A, L28) | Si el servicio estuvo caído desde la hora de corte hasta medianoche, el corte de hoy se publica tarde |
-| Un fallo del inbox distinto del choque de la PK es transitorio (decisión 5A, L28) | Otra restricción (p. ej. un calendario activo por paciente) se reintenta una vez y luego va a la DLQ |
-| Duración de contrato solo como entero JSON (decisión 4A, L28) | `int()` aceptaba `"15"`, `15.7` y `True` |
-| Anulación anticipada registrada en `contratos_anulados` (decisión 2A, L28) | La contratación posterior se rechaza en vez de crear un calendario para un contrato inexistente |
-| Calendario cerrado no se descarta con `contrato.anulado` (decisión 3A, L28) | El mensaje es válido y no debe ir a la DLQ (M6) |
-| Dirección «Por definir» como estado explícito (INC-3 opción A) | D6: no se inventa un dato; producción y logística deciden qué hacer con una pendiente |
-| Sin HTTP síncrono entre servicios (A4, INC-5 opción A) | No hay puerto hacia ms-pacientes; los datos de otros servicios llegan por eventos |
+| Corte D-1 con recuperación del día de hoy  | Si el servicio estuvo caído desde la hora de corte hasta medianoche, el corte de hoy se publica tarde |
+| Un fallo del inbox distinto del choque de la PK es transitorio | Otra restricción (p. ej. un calendario activo por paciente) se reintenta una vez y luego va a la DLQ |
+| Duración de contrato solo como entero JSON | `int()` aceptaría `"15"`, `15.7` y `True` |
+| Anulación anticipada registrada en `contratos_anulados` | La contratación posterior se rechaza en vez de crear un calendario para un contrato inexistente |
+| Calendario cerrado no se descarta con `contrato.anulado` | El mensaje es válido y no debe ir a la DLQ (M6) |
+| Dirección «Por definir» como estado explícito | D6: no se inventa un dato; producción y logística deciden qué hacer con una pendiente |
+| Sin HTTP síncrono entre servicios (A4) | No hay puerto hacia ms-pacientes; los datos de otros servicios llegan por eventos |
 
 ## 19. Desviaciones conocidas
 
@@ -529,10 +528,8 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | `Entrega.registrar_entrega()` y el campo `etiqueta` | Existen en el dominio y el ORM tiene columnas `etiqueta_*`, pero ningún flujo los usa ni el repositorio rehidrata la etiqueta |
 | Sin control de concurrencia optimista | No hay versión ni `xmin`; `CONFLICTO_DE_CONCURRENCIA` está en el catálogo común pero este servicio no lo produce |
 | `PAUSADO` sin método de dominio | Solo llegaría por rehidratación |
-| Columnas legado `created_at` y `updated_at` | Anteriores a S23; se conservan y no se usan |
+| Columnas heredadas `created_at` y `updated_at` | Se conservan y no se usan; las vigentes son `fecha_creacion` y `fecha_modificacion` |
 | Hallazgos pendientes del servicio | `tests/README.md` §8.2 lista los hallazgos documentados sin corregir |
-
-No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md` al momento de la verificación: INC-2 a INC-5, que lo tocan, están resueltas.
 
 ## 20. Fuera de alcance
 
@@ -555,8 +552,6 @@ No hay incoherencias abiertas de este servicio en `../../../INCOHERENCIAS.md` al
 | JWT (S2, S6) | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` de las mismas variables que el resto; `sub`, `exp`, `iss`, `aud` obligatorios; autenticación activada por defecto |
 | Consul (H1) | `RegistroConsul` se anuncia como `ms-catering` (ID `ms-catering-<hostname>`) con la IP del contenedor, tags `nurtricenter`, `python`, `fastapi` y un check HTTP a `/health` cada 10 s (timeout 3 s, deregistro tras 1 min crítico). Reintenta cada 5 s sin bloquear el arranque. Solo si `CONSUL_URL` está definida |
 | Salud (H2) | `/health` comprueba la base y, si hay `RABBITMQ_URL`, el broker (§11) |
-| Reloj (S21) | Puerto `Reloj`, `ZONA_NEGOCIO = America/La_Paz`; el «hoy» de la anticipación y del corte D-1 sale de él |
+| Reloj (D7) | Puerto `Reloj`, `ZONA_NEGOCIO = America/La_Paz`; el «hoy» de la anticipación y del corte D-1 sale de él |
 | Procesos de fondo | `lifespan` (`presentation/api/main.py`) arranca, solo con `RABBITMQ_URL`, `OutboxRelay`, `ConsumidorEventos` y `TareaCorteEntregas`, y los detiene al cerrar |
 | Gateway (S1, S4) | Única entrada pública; emite el claim `paciente_id` del token que este servicio usa para la pertenencia |
-
-Catálogo de eventos: [`../../../ESTADO-IMPLEMENTACION.md`](../../../ESTADO-IMPLEMENTACION.md) §5.

@@ -10,7 +10,7 @@ class DireccionEntrega:
     zona: str | None = None
     latitud: Decimal | None = None
     longitud: Decimal | None = None
-    # D6 (INC-3 opción A): la dirección que nadie definió todavía es un estado explícito,
+    # D6: la dirección que nadie definió todavía es un estado explícito,
     # no un texto inventado que se confunda con una dirección real.
     pendiente: bool = False
 
@@ -20,7 +20,7 @@ class DireccionEntrega:
 
     @classmethod
     def pendiente_de_definir(cls) -> "DireccionEntrega":
-        """Dirección de un calendario creado por contrato: el contrato no trae dirección (S22)."""
+        """Dirección de un calendario creado por contrato: el contrato no trae dirección."""
         return cls(
             direccion="Por definir",
             referencia="El paciente define la dirección desde su calendario",

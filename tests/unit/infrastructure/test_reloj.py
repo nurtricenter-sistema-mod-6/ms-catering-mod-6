@@ -1,4 +1,4 @@
-"""S21: el "hoy" del negocio se calcula en America/La_Paz (UTC-4) con un reloj inyectable."""
+"""D7: el "hoy" del negocio se calcula en America/La_Paz (UTC-4) con un reloj inyectable."""
 from datetime import date, datetime, timedelta, timezone
 
 from catering.application.reloj import Reloj, ZONA_NEGOCIO

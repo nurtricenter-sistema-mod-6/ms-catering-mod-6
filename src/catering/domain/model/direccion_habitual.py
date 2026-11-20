@@ -13,7 +13,7 @@ class DireccionHabitual:
     nombre: str
     direccion: DireccionEntrega
     es_principal: bool = False
-    # S23: las fija la persistencia; no forman parte de la igualdad.
+    # D8: las fija la persistencia; no forman parte de la igualdad.
     fecha_creacion: datetime | None = field(default=None, compare=False)
     fecha_modificacion: datetime | None = field(default=None, compare=False)
 

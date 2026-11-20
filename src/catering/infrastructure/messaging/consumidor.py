@@ -189,7 +189,7 @@ class ConsumidorEventos:
                     raise MensajeInvalidoError(f"Contrato incumplido: {error!r}") from error
                 session.add(EventoProcesadoORM(message_id=id_mensaje, routing_key=routing_key))
         except IntegrityError as error:
-            # Decisión 5A (L28): solo el choque con el inbox es "ya procesado". Cualquier otra
+            # Solo el choque con el inbox es "ya procesado". Cualquier otra
             # restricción (p. ej. un calendario activo por paciente) se propaga: fallo
             # transitorio, un reintento —que ya ve el estado ganador— y después la DLQ (M3).
             if not _es_choque_del_inbox(error):

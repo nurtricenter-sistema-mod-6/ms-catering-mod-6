@@ -12,7 +12,7 @@ from catering.presentation.api.schemas.schemas import (
 
 
 def _en_la_paz(instante: datetime | None) -> datetime | None:
-    # S23: se guardan como instante (timestamptz) y se devuelven en UTC-4 con "-04:00".
+    # D8: se guardan como instante (timestamptz) y se devuelven en UTC-4 con "-04:00".
     return instante.astimezone(ZONA_NEGOCIO) if instante is not None else None
 
 

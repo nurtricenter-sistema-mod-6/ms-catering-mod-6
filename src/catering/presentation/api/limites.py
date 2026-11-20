@@ -1,4 +1,4 @@
-"""Límites de la solicitud antes de llegar al endpoint (S27, D2.1).
+"""Límites de la solicitud antes de llegar al endpoint (D2.1).
 
 - Un cuerpo mayor que el máximo responde 413 `SOLICITUD_DEMASIADO_GRANDE`.
 - Un cuerpo que no es JSON (`application/json` o `+json`) responde 415

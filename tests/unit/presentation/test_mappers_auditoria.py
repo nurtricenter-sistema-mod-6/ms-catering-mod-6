@@ -1,4 +1,4 @@
-"""S23: las respuestas devuelven fecha_creacion y fecha_modificacion en UTC-4 (America/La_Paz)."""
+"""D8: las respuestas devuelven fecha_creacion y fecha_modificacion en UTC-4 (America/La_Paz)."""
 from datetime import date, datetime, timezone
 from uuid import uuid4
 

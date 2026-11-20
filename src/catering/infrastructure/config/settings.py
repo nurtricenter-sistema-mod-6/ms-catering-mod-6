@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
 
-    # S27 (D2.1): un cuerpo mayor responde 413 SOLICITUD_DEMASIADO_GRANDE. 1 MiB sobra para
+    # D2.1: un cuerpo mayor responde 413 SOLICITUD_DEMASIADO_GRANDE. 1 MiB sobra para
     # cualquier petición de la API (la más grande es la creación de un calendario).
     max_tamano_solicitud_bytes: int = 1_048_576
 
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     rabbitmq_cola: str = "ms-catering.eventos"
     outbox_intervalo_segundos: float = 2.0
 
-    # Corte D-1 (S11): a partir de esta hora de La Paz se confirman las entregas de mañana
+    # Corte D-1: a partir de esta hora de La Paz se confirman las entregas de mañana
     # (`entregas_del_dia.confirmadas`). El job revisa cada `corte_intervalo_segundos`.
     corte_hora: str = "18:00"
     corte_intervalo_segundos: float = 60.0

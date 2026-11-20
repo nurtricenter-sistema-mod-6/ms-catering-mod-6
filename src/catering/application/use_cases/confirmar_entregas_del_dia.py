@@ -9,12 +9,12 @@ logger = logging.getLogger(__name__)
 
 
 class ConfirmarEntregasDelDiaUseCase:
-    """Corte D-1 (S11): en la víspera, desde la hora de corte de La Paz, confirma las entregas de mañana.
+    """Corte D-1: en la víspera, desde la hora de corte de La Paz, confirma las entregas de mañana.
 
     Un corte por fecha: si ya se registró, no hace nada (idempotencia por `fecha_entrega`). Con
     varias réplicas, la clave primaria de `cortes_entregas` hace que solo una lo confirme.
 
-    Recuperación (decisión 6A, L28): antes de la hora de corte, si el corte de HOY no se registró
+    Recuperación: antes de la hora de corte, si el corte de HOY no se registró
     (el servicio estuvo caído desde la hora de corte de ayer hasta la medianoche), se confirma
     tarde. Solo hoy: los días anteriores ya pasaron.
     """

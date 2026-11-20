@@ -1,4 +1,4 @@
-"""Pruebas de la traducción de errores a respuestas HTTP (S19).
+"""Pruebas de la traducción de errores a respuestas HTTP (D2, D2.1).
 
 `presentation/api/errores.py` registra en la app un manejador por familia de
 excepciones. Todos devuelven el mismo cuerpo `{"codigo": "...", "mensaje": "..."}`:
@@ -323,8 +323,8 @@ def _violacion_de(restriccion: str) -> IntegrityError:
 async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_de_su_regla(
     restriccion, cuerpo_esperado
 ):
-    # Arrange — INC-34: la carrera que el dominio no ve la frena el índice; el cliente recibe
-    # el mismo código que daría la regla de negocio (REGLAS-MINIMAS §2.2).
+    # Arrange — la carrera que el dominio no ve la frena el índice; el cliente recibe
+    # el mismo código que daría la regla de negocio (D2.1).
     excepcion = _violacion_de(restriccion)
 
     # Act
@@ -336,7 +336,7 @@ async def test_una_violacion_de_un_indice_de_negocio_responde_409_con_el_codigo_
 
 
 async def test_una_violacion_de_una_restriccion_sin_codigo_de_negocio_responde_conflicto_de_datos():
-    # Arrange — un índice sin regla de negocio propia sigue siendo el genérico (INC-34)
+    # Arrange — un índice sin regla de negocio propia sigue siendo el genérico
     excepcion = _violacion_de("uq_calendarios_contrato_id")
 
     # Act
@@ -404,7 +404,7 @@ async def test_un_dato_que_la_base_rechaza_responde_400_dato_fuera_de_rango():
 async def test_los_errores_genericos_usan_el_codigo_y_mensaje_del_catalogo_comun(
     excepcion, status_esperado, cuerpo_esperado
 ):
-    # Act — REGLAS-MINIMAS §2.2 (D2.1): idénticos en todos los servicios
+    # Act — D2.1: idénticos en todos los servicios
     status, cuerpo, _ = await _responder(excepcion)
 
     # Assert

@@ -3,7 +3,7 @@ from uuid import UUID
 
 
 class CateringDomainError(Exception):
-    """Regla de negocio incumplida. `codigo` viaja en el cuerpo de error `{codigo, mensaje}` (S19)."""
+    """Regla de negocio incumplida. `codigo` viaja en el cuerpo de error `{codigo, mensaje}` (D2)."""
 
     codigo = "REGLA_DE_NEGOCIO"
 
@@ -72,7 +72,7 @@ class DireccionHabitualNoEncontradaError(CateringDomainError):
         super().__init__(f"No existe una dirección habitual con el nombre '{nombre}'.")
 
 
-# --- Creación del calendario (I-C1, I-C2; S17) y saga de catering (S22) -------------------
+# --- Creación del calendario (I-C1, I-C2) y saga de contratación ----------------------------
 
 
 class DuracionInvalidaError(CateringDomainError):
@@ -98,7 +98,7 @@ class FechasInvalidasError(CateringDomainError):
 
 
 class FechaFueraDelRangoAdmitidoError(CateringDomainError):
-    """I-C2 (decisión 7A, L28): las fechas del calendario están en el rango que admite el dominio."""
+    """I-C2: las fechas del calendario están en el rango que admite el dominio."""
 
     codigo = "FECHA_FUERA_DEL_RANGO_ADMITIDO"
 
@@ -109,12 +109,12 @@ class FechaFueraDelRangoAdmitidoError(CateringDomainError):
 
 
 class FechaInicioIlegibleError(CateringDomainError):
-    """S22: el contrato trae una fecha de inicio ilegible; se responde a la saga igual."""
+    """Saga de contratación: el contrato trae una fecha de inicio ilegible; se responde a la saga igual."""
 
     codigo = "FECHA_INICIO_ILEGIBLE"
 
     def __init__(self, detalle: str):
-        # L30: el texto de este motivo viaja en calendario.rechazado y no cambia.
+        # El texto de este motivo viaja en calendario.rechazado y no cambia.
         super().__init__(f"La fecha de inicio no es una fecha válida ({detalle}).")
 
 
@@ -151,7 +151,7 @@ class CalendarioSolapadoError(CateringDomainError):
 
 
 class ContratoAnuladoError(CateringDomainError):
-    """S22 (decisión 2A, L28): el contrato se anuló antes de que llegara su contratación."""
+    """Saga de contratación: el contrato se anuló antes de que llegara su contratación."""
 
     codigo = "CONTRATO_ANULADO"
 

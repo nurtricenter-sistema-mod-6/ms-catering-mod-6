@@ -214,7 +214,7 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
-| `integration/test_calendarios_api_flujo_incorrecto.py` | 20 | 400 / 409 con su `codigo` (S19, S27), ausencia de escritura tras el fallo |
+| `integration/test_calendarios_api_flujo_incorrecto.py` | 20 | 400 / 409 con su `codigo` (D2, D2.1), ausencia de escritura tras el fallo |
 | `integration/test_convenciones_del_entorno.py` | 11 | Guardián: mocks, borrados, aislamiento, naming, fechas |
 | `integration/test_calendarios_api_flujo_correcto.py` | 11 | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
 | `integration/test_errores_y_seguridad.py` | 22 | Errores del catálogo y seguridad (401/403, S3, S4) |
@@ -281,56 +281,24 @@ localmente con el comando de §7.1.
 
 ---
 
-## 8. Hallazgos
+## 8. Hallazgos pendientes
 
-Las pruebas revelaron comportamientos que no coinciden con las historias de
-usuario. Salvo el primero, **no se modificó `src/`**: cada uno tiene un test que
-fija el comportamiento actual y lo documenta en su docstring. Si se corrige, ese
-test fallará y habrá que actualizarlo a propósito.
-
-### 8.1 Corregido — toda modificación del calendario respondía 500
-
-**Síntoma.** `PATCH .../direccion` (HU-26), `PATCH .../sin-entrega` (HU-27),
-`POST .../direcciones` y `PATCH .../direccion-habitual` (HU-30) y
-`DELETE /calendarios/{id}` respondían **500** con `MissingGreenlet`. Solo crear y
-consultar funcionaban — es decir, el paciente no podía gestionar su servicio, que
-es la responsabilidad que el documento del caso de estudio asigna a ms-catering.
-Ninguna unitaria podía verlo: el mock del repositorio no ejecuta `guardar()`.
-
-**Causa.** `guardar()` buscaba la fila con `session.get()` y luego recorría
-`existing.entregas`. La fila que había leído `obtener_por_id` ya se había
-traducido a dominio y el identity map (de referencias débiles) la había soltado;
-`get()` volvía a la base **sin colecciones**, y acceder a ellas disparaba una carga
-perezosa, que con `AsyncSession` no puede hacer I/O.
-
-**Corrección** (siguiendo la guía *Preventing Implicit IO when Using
-AsyncSession* de SQLAlchemy 2.0):
-
-1. `guardar()` recarga el agregado completo con `select(...).options(*_EAGER)`: el
-   agregado se lee y se escribe entero, porque es la frontera de consistencia.
-2. `_EAGER` usa `selectinload` en vez de `joinedload`: tres JOIN sobre
-   colecciones multiplicaban filas (entregas × direcciones × días sin entrega).
-3. Las tres colecciones de `CalendarioEntregaORM` declaran `lazy="raise"`: un
-   olvido futuro falla en el acto con un error explícito en vez de un 500 opaco.
-
-**Regresión cubierta por** el flujo correcto de integración, la colección común `NUR-TRICENTER-Defensa` y
-`test_las_colecciones_del_agregado_prohiben_la_carga_perezosa_implicita`.
-
-> La corrección viaja desde la imagen `betonavarro/ms-catering:0.1.1`; el
-> `docker-compose.yml` usa hoy la `0.2.0` (la `0.1.0` es anterior). La regresión
-> la cubren los tests de integración y la colección común `NUR-TRICENTER-Defensa`.
-
-### 8.2 Pendientes (documentados, sin corregir)
+Comportamientos que no coinciden con las historias de usuario y **no se corrigieron en `src/`**:
+cada uno tiene un test que fija el comportamiento actual y lo documenta en su docstring. Si se
+corrige, ese test fallará y habrá que actualizarlo a propósito.
 
 | # | Hallazgo | Efecto | Test que lo fija |
 |---|---|---|---|
-| 1 | ~~`DireccionHabitualNoEncontradaError` no tiene manejador~~ | **Corregido en P4 (S19):** 404 `DIRECCION_HABITUAL_NO_ENCONTRADA` | — |
-| 2 | ~~No hay manejador de `ValueError`~~ | **Corregido en P4 (S19):** dirección vacía → 400 `SOLICITUD_INVALIDA` | — |
-| 3 | ~~Se pueden crear dos calendarios ACTIVOS para el mismo paciente~~ | **Corregido en P4 (I-C3):** el segundo → 409 `CALENDARIO_SOLAPADO` | `test_crear_calendario_con_un_calendario_activo_del_paciente_lanza_solapado` |
-| 4 | ~~`crear()` no valida `fecha_fin >= fecha_inicio`~~ | **Corregido en P4 (I-C2, T17):** 400 `FECHAS_INVALIDAS` | `test_crear_con_fin_anterior_al_inicio_lanza_fechas_invalidas` |
-| 5 | `registrar_direccion_habitual` no llama a `_verificar_activo()` | Se pueden registrar direcciones en un calendario cancelado | `test_registrar_direccion_habitual_en_un_calendario_cancelado_esta_permitido` |
-| 6 | La `Etiqueta` se escribe en el ORM pero no se reconstruye al leer | `tiene_etiqueta` siempre `False` tras leer de la base | `test_la_etiqueta_se_escribe_en_el_orm_pero_no_se_reconstruye_al_leer` |
-| 7 | `Entrega` no valida sus transiciones | Una entrega cancelada puede marcarse entregada (hoy no expuesto) | `test_una_entrega_cancelada_puede_marcarse_entregada_porque_la_entidad_no_valida` |
+| 1 | `registrar_direccion_habitual` no llama a `_verificar_activo()` | Se pueden registrar direcciones en un calendario cancelado | `test_registrar_direccion_habitual_en_un_calendario_cancelado_esta_permitido` |
+| 2 | La `Etiqueta` se escribe en el ORM pero no se reconstruye al leer | `tiene_etiqueta` siempre `False` tras leer de la base | `test_la_etiqueta_se_escribe_en_el_orm_pero_no_se_reconstruye_al_leer` |
+| 3 | `Entrega` no valida sus transiciones | Una entrega cancelada puede marcarse entregada (hoy no expuesto) | `test_una_entrega_cancelada_puede_marcarse_entregada_porque_la_entidad_no_valida` |
+
+**Carga del agregado.** Con `AsyncSession` una carga perezosa no puede hacer I/O
+(`MissingGreenlet` → 500), y ninguna unitaria lo ve porque el mock del repositorio no ejecuta
+`guardar()`. Por eso `guardar()` recarga el agregado completo con `select(...).options(*_EAGER)`
+(`selectinload`, no `joinedload`: tres JOIN sobre colecciones multiplicarían filas) y las
+colecciones de `CalendarioEntregaORM` declaran `lazy="raise"`. Lo cubren el flujo correcto de
+integración y `test_las_colecciones_del_agregado_prohiben_la_carga_perezosa_implicita`.
 
 ---
 
@@ -382,7 +350,7 @@ DELETE /calendarios/{id}                               → 200  + GET: cascada c
 ```
 
 Toda escritura responde 200 con el calendario tal como lo devuelve su GET, y los
-nombres JSON van en camelCase (A5, S27): `test_respuestas_api.py` compara cada
+nombres JSON van en camelCase (A5): `test_respuestas_api.py` compara cada
 escritura con su GET.
 
 ```
@@ -412,7 +380,7 @@ Cada camino de error termina releyendo el recurso: es el equivalente integrado d
 
 ### 10.3 Las fechas y la regla de los 2 días
 
-Los endpoints de modificación usan `Reloj.hoy_negocio()` (America/La_Paz, S21) como fecha de solicitud (el
+Los endpoints de modificación usan `Reloj.hoy_negocio()` (America/La_Paz, D7) como fecha de solicitud (el
 cliente no la envía). Para que ningún test dependa del día en que se ejecuta, los
 calendarios de integración están en **2099** (siempre modificables) o en **2020**
 (nunca). El guardián lo exige (`test_los_calendarios_de_prueba_estan_en_fechas_lejanas_al_presente`).
@@ -440,8 +408,8 @@ docker compose exec catering_db psql -U postgres -d db_catering -t -c "SELECT co
 ### 10.5 Postman
 
 El servicio no tiene colección propia de Postman. El flujo de catering contra
-el sistema levantado lo prueba
-`ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
+el sistema levantado lo prueba la colección `NUR-TRICENTER-Defensa`, que vive en el
+repositorio ms-api-gateway.
 
 ---
 
@@ -457,7 +425,7 @@ app-paciente ──────▶ ms-catering        ✅ verificado en este rep
 ```
 
 - `app-paciente` es un consumer simulado; su cliente es `ClienteCalendarios`.
-- ms-catering no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios y nadie lo llamaba (INC-5, opción A).
+- ms-catering no consume ningún endpoint de otro servicio. No hay adaptador HTTP hacia ms-pacientes: A4 prohíbe el HTTP síncrono entre servicios.
 
 ### 11.2 Cómo se verifica el provider sin ensuciar la base
 

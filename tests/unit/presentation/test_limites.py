@@ -1,4 +1,4 @@
-"""Pruebas del middleware `LimitesDeSolicitud` (413 y 415, S27 / D2.1).
+"""Pruebas del middleware `LimitesDeSolicitud` (413 y 415, D2.1).
 
 Es ASGI puro: se invoca con un `scope`, un `receive` y un `send` hechos a mano, sin
 cliente HTTP ni base de datos. Que la app real lo tenga instalado lo cubre

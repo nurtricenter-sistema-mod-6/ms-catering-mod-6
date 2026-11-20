@@ -83,7 +83,7 @@ def _get_validador_service() -> ValidadorCambioCalendarioService:
 
 
 def _get_reloj() -> Reloj:
-    """S21: el "hoy" de la regla de 2 días es el de America/La_Paz. Los tests lo sustituyen."""
+    """D7: el "hoy" de la regla de 2 días es el de America/La_Paz. Los tests lo sustituyen."""
     return RelojSistema()
 
 
@@ -107,9 +107,9 @@ async def _cargar_calendario(
 async def _calendario_como_su_get(
     calendario_id: UUID, repo: CalendarioEntregaRepository
 ) -> CalendarioResponse:
-    """A5 (S27): toda escritura responde 200 con el calendario tal como lo devuelve su GET.
+    """A5: toda escritura responde 200 con el calendario tal como lo devuelve su GET.
 
-    Se relee después del comando: las fechas de auditoría (S23) las fija el flush.
+    Se relee después del comando: las fechas de auditoría (D8) las fija el flush.
     """
     calendario = await repo.obtener_por_id(calendario_id)
     if calendario is None:
@@ -175,7 +175,7 @@ async def verificar_modificacion(
     servicio: ValidadorCambioCalendarioService = Depends(_get_validador_service),
     reloj: Reloj = Depends(_get_reloj),
 ):
-    # S21 (INC-20): la fecha de solicitud la fija el servidor, como en los PATCH; el cliente no
+    # D7: la fecha de solicitud la fija el servidor, como en los PATCH; el cliente no
     # puede adelantar "hoy", así que la consulta y el comando responden igual sobre la regla.
     handler = VerificarPuedeModificarHandler(servicio)
     result = await handler.ejecutar(

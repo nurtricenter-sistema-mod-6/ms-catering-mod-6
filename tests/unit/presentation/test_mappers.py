@@ -159,7 +159,7 @@ def test_el_mapeo_no_expone_los_dias_sin_entrega_ni_las_coordenadas(construir_ca
 
 
 def test_mapear_una_entrega_con_la_direccion_pendiente_lo_expone(construir_calendario):
-    # Arrange (INC-3 opción A)
+    # Arrange (D6)
     calendario = construir_calendario()
     entrega = calendario.entregas[0]
     entrega.cambiar_direccion(DireccionEntrega.pendiente_de_definir())

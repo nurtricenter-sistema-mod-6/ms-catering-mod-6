@@ -18,15 +18,15 @@ class CalendarioEntregaRepository(ABC):
     @abstractmethod
     async def obtener_por_paciente(self, paciente_id: UUID) -> CalendarioEntrega | None: ...
 
-    # S22: el calendario de un contrato (idempotencia de servicio.contratado y contrato.anulado).
+    # El calendario de un contrato (idempotencia de servicio.contratado y contrato.anulado).
     @abstractmethod
     async def obtener_por_contrato(self, contrato_id: UUID) -> CalendarioEntrega | None: ...
 
-    # S22: respuesta negativa de la saga; va al outbox en la transacción del mensaje recibido.
+    # Respuesta negativa de la saga; va al outbox en la transacción del mensaje recibido.
     @abstractmethod
     async def registrar_rechazo(self, rechazo: CalendarioRechazado) -> None: ...
 
-    # S22 (decisión 2A, L28): una anulación que llega antes que su contratación queda registrada,
+    # Una anulación que llega antes que su contratación queda registrada,
     # y la contratación posterior se rechaza con CONTRATO_ANULADO.
     @abstractmethod
     async def registrar_contrato_anulado(self, contrato_id: UUID, paciente_id: UUID) -> None: ...
@@ -34,7 +34,7 @@ class CalendarioEntregaRepository(ABC):
     @abstractmethod
     async def contrato_esta_anulado(self, contrato_id: UUID) -> bool: ...
 
-    # S11: el corte D-1 se registra una sola vez por fecha (idempotencia por fecha_entrega).
+    # El corte D-1 se registra una sola vez por fecha (idempotencia por fecha_entrega).
     @abstractmethod
     async def corte_registrado(self, fecha_entrega: date) -> bool: ...
 

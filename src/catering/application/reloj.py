@@ -1,4 +1,4 @@
-"""Puerto del reloj (S21): el "hoy" del negocio se calcula en America/La_Paz.
+"""Puerto del reloj (D7): el "hoy" del negocio se calcula en America/La_Paz.
 
 La lógica nunca llama a `date.today()` ni a `datetime.now()`: recibe un `Reloj` y en los tests se
 inyecta uno fijo. Bolivia no tiene horario de verano, así que el desplazamiento es siempre -04:00.

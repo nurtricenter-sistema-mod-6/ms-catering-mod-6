@@ -1,6 +1,6 @@
-"""Job diario del corte D-1 (S11): publica `entregas_del_dia.confirmadas` en la víspera.
+"""Job diario del corte D-1: publica `entregas_del_dia.confirmadas` en la víspera.
 
-Cada `intervalo` segundos revisa si ya pasó la hora de corte de La Paz (S21) y, si el corte de
+Cada `intervalo` segundos revisa si ya pasó la hora de corte de La Paz (D7) y, si el corte de
 mañana todavía no existe, lo registra junto con su fila de outbox en una sola transacción. El
 relay del outbox lo publica después. Con varias réplicas, la clave primaria de `cortes_entregas`
 deja pasar una sola: la otra choca con `IntegrityError`, se revierte y no publica nada.

@@ -31,8 +31,8 @@ from catering.domain.model.value_objects import AnticipacionMinima, DireccionEnt
 
 # I-C1 (RN-01b): un calendario de catering cubre el período contratado, de 15 o 30 días.
 DURACIONES_PERMITIDAS = frozenset({15, 30})
-# I-C2 (decisión A, L28): rango de fechas que admite el dominio. Fuera de él la fecha es inválida
-# y ninguna suma de días desborda `date` (el año 9999 respondía 500).
+# I-C2: rango de fechas que admite el dominio. Fuera de él la fecha es inválida
+# y ninguna suma de días desborda `date` (el año 9999 daría un 500).
 FECHA_MINIMA = date(2000, 1, 1)
 FECHA_MAXIMA = date(2099, 12, 31)
 
@@ -64,7 +64,7 @@ class CalendarioEntrega:
         self._dias_sin_entrega: list[DiaSinEntrega] = dias_sin_entrega
         self._plan_nutricional_id = plan_nutricional_id
         self._contrato_id = contrato_id
-        # S23: las fija la capa de persistencia; el dominio solo las expone.
+        # D8: las fija la capa de persistencia; el dominio solo las expone.
         self._fecha_creacion = fecha_creacion
         self._fecha_modificacion = fecha_modificacion
         self._eventos: list[EventoDominio] = []
@@ -145,7 +145,7 @@ class CalendarioEntrega:
         plan_nutricional_id: UUID | None = None,
         calendario_activo_del_paciente: "CalendarioEntrega | None" = None,
     ) -> "CalendarioEntrega":
-        """Calendario de un contrato de catering (servicio.contratado, saga S22).
+        """Calendario de un contrato de catering (servicio.contratado, saga de contratación).
 
         El contrato trae la duración, no la fecha de fin: se valida la duración primero (I-C1),
         así un valor nulo o negativo responde DURACION_INVALIDA y no FECHAS_INVALIDAS.
@@ -293,7 +293,7 @@ class CalendarioEntrega:
     ) -> None:
         if any(d.nombre == nombre for d in self._direcciones_habituales):
             raise DireccionHabitualDuplicadaError(nombre)
-        # I-C4 (decisión A, L28): a lo sumo una dirección habitual principal por calendario.
+        # I-C4: a lo sumo una dirección habitual principal por calendario.
         if es_principal:
             for anterior in self._direcciones_habituales:
                 anterior.desmarcar_principal()
@@ -343,7 +343,7 @@ class CalendarioEntrega:
             plan_nutricional_id=self._plan_nutricional_id,
         )
         self._entregas.append(reposicion)
-        # T17 (S17): la reposición es un hecho del negocio y se publica.
+        # D5: la reposición es un hecho del negocio y se publica.
         self._eventos.append(
             DiaReposicionAgregado(
                 calendario_id=self._id,
@@ -385,7 +385,7 @@ class CalendarioEntrega:
         )
 
     def descartar(self) -> None:
-        """S22: el contrato se anuló (saga de catering) y el calendario no llega a usarse.
+        """El contrato se anuló (saga de contratación) y el calendario no llega a usarse.
 
         Idempotente: descartar un calendario ya descartado no hace nada. No emite evento:
         `contrato.anulado` ya avisa a los demás servicios. Nunca se borra.

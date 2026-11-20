@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
-# ---- Convención de nombres (A5, S27) ----
+# ---- Convención de nombres (A5) ----
 # En HTTP todos los nombres JSON son camelCase, igual que en los servicios .NET. Los eventos
 # de integración no pasan por aquí: siguen en snake_case (M7).
 
@@ -50,9 +50,9 @@ class EntregaResponse(ModeloSalida):
     referencia: str | None
     zona: str | None
     tiene_etiqueta: bool
-    # INC-3 opción A (D6): el paciente todavía no definió la dirección de este día.
+    # D6: el paciente todavía no definió la dirección de este día.
     direccion_pendiente: bool = False
-    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    # D8: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
     fecha_creacion: datetime | None = None
     fecha_modificacion: datetime | None = None
 
@@ -64,7 +64,7 @@ class DireccionHabitualResponse(ModeloSalida):
     referencia: str | None
     zona: str | None
     es_principal: bool
-    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    # D8: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
     fecha_creacion: datetime | None = None
     fecha_modificacion: datetime | None = None
 
@@ -72,7 +72,7 @@ class DireccionHabitualResponse(ModeloSalida):
 class CalendarioResponse(ModeloSalida):
     id: UUID
     paciente_id: UUID
-    # S22: contrato que originó el calendario (null si lo creó un admin por POST /calendarios).
+    # Contrato que originó el calendario (null si lo creó un admin por POST /calendarios).
     contrato_id: UUID | None = None
     fecha_inicio: date
     fecha_fin: date
@@ -81,7 +81,7 @@ class CalendarioResponse(ModeloSalida):
     plan_nutricional_id: UUID | None
     entregas: list[EntregaResponse]
     direcciones_habituales: list[DireccionHabitualResponse]
-    # S23: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
+    # D8: null hasta que el registro se persiste; se devuelven en UTC-4 (-04:00).
     fecha_creacion: datetime | None = None
     fecha_modificacion: datetime | None = None
 

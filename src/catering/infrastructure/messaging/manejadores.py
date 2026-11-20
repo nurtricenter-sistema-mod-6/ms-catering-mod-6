@@ -1,14 +1,14 @@
-"""Reacciones de BC4 a los eventos de otros microservicios (ver docx, sección 5.2).
+"""Reacciones de BC4 a los eventos de otros microservicios.
 
 - servicio.contratado (CATERING): crea el calendario del período contratado y responde a la saga de
-  ms-contratos (S22): `calendario.creado` con `contrato_id`, o `calendario.rechazado` si no se puede
+  ms-contratos: `calendario.creado` con `contrato_id`, o `calendario.rechazado` si no se puede
   (DURACION_INVALIDA, FECHAS_INVALIDAS, CALENDARIO_SOLAPADO). Nunca falla en silencio.
 - contrato.anulado (CATERING): descarta el calendario del contrato si llegó a crearse (idempotente).
 - contrato.cancelado (CATERING): cancela el calendario activo.
 - contrato.completado (CATERING): completa el calendario activo.
 - plan_nutricional.creado: vincula el plan al calendario activo del paciente.
 - plan_nutricional.finalizado / plan_nutricional.cancelado: desvincula el plan; el calendario
-  sigue activo porque su ciclo de vida lo rige el contrato (REGLAS-MINIMAS D4).
+  sigue activo porque su ciclo de vida lo rige el contrato (D4).
 
 Cada reacción trabaja contra el puerto del dominio y pasa por el agregado, así que también
 genera sus propios eventos (p. ej. calendario.cancelado) vía outbox, en la misma transacción.
@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 Reaccion = Callable[[CalendarioEntregaRepository, dict], Awaitable[None]]
 
 _CATERING = "CATERING"
-# El contrato no trae dirección: el calendario nace con la dirección pendiente (D6, INC-3 opción A)
+# El contrato no trae dirección: el calendario nace con la dirección pendiente (D6)
 # y el paciente la define desde su calendario.
 DIRECCION_PROVISIONAL = DireccionEntrega.pendiente_de_definir()
 
@@ -71,7 +71,7 @@ def _contrato_id(payload: dict) -> UUID:
 
 
 def _leer_periodo(payload: dict) -> tuple[date, int]:
-    """Fecha de inicio y duración del contrato, traducidas a las reglas de creación (S22).
+    """Fecha de inicio y duración del contrato, traducidas a las reglas de creación.
 
     Una fecha ilegible o una duración que no es un entero no impiden responder a la saga: el
     contrato y el paciente sí se leyeron, así que se rechaza con su código en vez de ir a la DLQ.
@@ -81,7 +81,7 @@ def _leer_periodo(payload: dict) -> tuple[date, int]:
     except ValueError as error:
         raise FechaInicioIlegibleError(str(error)) from error
     duracion = campo(payload, "duracionDias", "duracion_dias")
-    # Decisión 4A (L28): solo un entero JSON. `int()` aceptaba "15", 15.7 (→ 15) y True (→ 1).
+    # Solo un entero JSON: `int()` aceptaría "15", 15.7 (→ 15) y True (→ 1).
     if type(duracion) is not int:
         raise DuracionInvalidaError()
     return fecha_inicio, duracion
@@ -139,18 +139,18 @@ async def servicio_contratado(repo: CalendarioEntregaRepository, payload: dict) 
 
 
 async def contrato_anulado(repo: CalendarioEntregaRepository, payload: dict) -> None:
-    """S22: compensación de la saga. El calendario, si llegó a crearse, queda DESCARTADO."""
+    """Compensación de la saga. El calendario, si llegó a crearse, queda DESCARTADO."""
     if not _es_catering(payload):
         return
     contrato_id = _contrato_id(payload)
     calendario = await repo.obtener_por_contrato(contrato_id)
     if calendario is None:
-        # Decisión 2A (L28): la anulación llegó antes; la contratación posterior se rechazará.
+        # La anulación llegó antes; la contratación posterior se rechazará.
         await repo.registrar_contrato_anulado(contrato_id, _paciente_id(payload))
         logger.info("Contrato %s anulado antes de crear su calendario; queda registrado", contrato_id)
         return
     if calendario.estado in (EstadoCalendario.CANCELADO, EstadoCalendario.COMPLETADO):
-        # Decisión 3A (L28): un calendario ya cerrado no se descarta; el mensaje es válido (M6).
+        # Un calendario ya cerrado no se descarta; el mensaje es válido (M6).
         logger.info(
             "Contrato %s anulado con el calendario %s ya %s; no hay nada que descartar",
             contrato_id, calendario.id, calendario.estado.value,
@@ -177,7 +177,7 @@ async def desvincular_plan(repo: CalendarioEntregaRepository, payload: dict) -> 
     calendario = await _calendario_activo(repo, payload)
     if calendario is None:
         return
-    # M7 (INC-16): se tolera camelCase y snake_case, igual que en plan_nutricional_creado.
+    # M7: se tolera camelCase y snake_case, igual que en plan_nutricional_creado.
     calendario.desvincular_plan_nutricional(UUID(str(campo(payload, "plan_id", "planId"))))
     await repo.guardar(calendario)
 

@@ -1,4 +1,4 @@
-"""T17 (S17) y S22: reglas de creación del calendario, día de reposición y descarte por la saga.
+"""Reglas de creación del calendario, día de reposición y descarte por la saga.
 
 - I-C1 (RN-01b): el calendario cubre 15 o 30 días.
 - I-C2: la fecha de fin no es anterior a la de inicio.
@@ -164,7 +164,7 @@ def test_agregar_dia_reposicion_emite_dia_reposicion_agregado(construir_calendar
 
 
 # ---------------------------------------------------------------------------
-# Descarte por contrato.anulado (S22)
+# Descarte por contrato.anulado
 # ---------------------------------------------------------------------------
 
 def test_descartar_deja_el_calendario_descartado_y_cancela_las_entregas_programadas(
@@ -205,7 +205,7 @@ def test_descartar_un_calendario_completado_lanza_calendario_inactivo(construir_
 
 
 # ---------------------------------------------------------------------------
-# Rango de fechas del dominio (decisión A, L28): nunca desborda `timedelta`
+# Rango de fechas del dominio: nunca desborda `timedelta`
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(

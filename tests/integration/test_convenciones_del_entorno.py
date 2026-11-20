@@ -249,11 +249,11 @@ def test_las_pruebas_no_dependen_de_la_fecha_actual():
 def test_los_calendarios_de_prueba_estan_en_fechas_lejanas_al_presente():
     """Regla propia de catering: la anticipación de 2 días no debe depender de "hoy".
 
-    Los endpoints de modificación usan `date.today()` como fecha de solicitud.
+    Los endpoints de modificación usan el "hoy" del reloj del negocio como fecha de solicitud.
     Para que un test no pase hoy y falle dentro de un mes, los calendarios de
     integración viven en el futuro lejano (2099, siempre modificables) o en el
     pasado (2020, nunca modificables). 2026 solo aparece en
-    `verificar-modificacion`, cuyos tests fijan el reloj del servidor (INC-20).
+    `verificar-modificacion`, cuyos tests fijan el reloj del servidor.
     """
     # Arrange
     fecha = re.compile(r"\b(20\d\d)-\d\d-\d\d\b")
@@ -274,20 +274,19 @@ def test_los_calendarios_de_prueba_estan_en_fechas_lejanas_al_presente():
 def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
     """Un 409 a secas no distingue `ENTREGA_NO_MODIFICABLE` de `CALENDARIO_INACTIVO`.
 
-    El código `tipo` es el contrato que producen los manejadores de `main.py`, y
-    es lo que estas pruebas existen para verificar.
+    El `codigo` del cuerpo de error es el contrato que producen los manejadores de
+    `errores.py`, y es lo que estas pruebas existen para verificar.
     """
     # Arrange
     archivo = CARPETA_INTEGRACION / "test_calendarios_api_flujo_incorrecto.py"
     contenido = archivo.read_text(encoding="utf-8")
 
     # Act
-    # S19: el cuerpo de error es {codigo, mensaje}; el código es lo que antes era "tipo".
     comprobaciones_de_tipo = contenido.count('["codigo"]')
     comprobaciones_de_status = contenido.count("status_code ==")
 
-    # Assert — no todas las respuestas traen `tipo` (los 422 de Pydantic y los
-    # 404 del router no), pero la mayoría debe verificarlo.
+    # Assert — no todas las comprobaciones de status necesitan el `codigo`, pero la
+    # mayoría debe verificarlo.
     assert comprobaciones_de_tipo >= comprobaciones_de_status / 2, (
         f"Solo {comprobaciones_de_tipo} comprobaciones de `tipo` frente a "
         f"{comprobaciones_de_status} de status: se está verificando el status a secas."
@@ -296,7 +295,6 @@ def test_el_flujo_incorrecto_verifica_el_codigo_tipo_y_no_solo_el_status():
 
 
 # ---------------------------------------------------------------------------
-# Regla 4 (retirada en P8d, decisión del usuario L59): la colección propia del servicio se
-# eliminó en el commit 41b6971; el flujo de catering lo prueba la colección del sistema
-# `ms-api-gateway/pruebas/postman/NUR-TRICENTER-Defensa.postman_collection.json`.
+# El servicio no tiene colección Postman propia: el flujo de catering lo prueba la colección
+# del sistema `NUR-TRICENTER-Defensa`, que vive en el repositorio ms-api-gateway.
 # ---------------------------------------------------------------------------

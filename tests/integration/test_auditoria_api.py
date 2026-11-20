@@ -1,4 +1,4 @@
-"""S23 por HTTP: fecha_creacion y fecha_modificacion se devuelven en UTC-4 (-04:00).
+"""D8 por HTTP: fecha_creacion y fecha_modificacion se devuelven en UTC-4 (-04:00).
 
 Las fija la persistencia con el reloj de la auditoría; aquí se fija ese reloj para que las
 fechas sean deterministas. Cambiar la dirección de una entrega (un objeto de valor de una fila

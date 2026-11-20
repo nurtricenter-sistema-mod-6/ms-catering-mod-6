@@ -30,7 +30,7 @@ class TestDireccionEntrega:
         # Act
         direccion = DireccionEntrega.pendiente_de_definir()
 
-        # Assert (D6, INC-3 opción A: el dato faltante es un estado explícito)
+        # Assert (D6: el dato faltante es un estado explícito)
         assert direccion.pendiente is True
         assert direccion.direccion
 

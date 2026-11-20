@@ -145,7 +145,7 @@ async def _inbox_ganado_por_otra_replica(session, payload):
 
 
 async def _otra_violacion_de_integridad(session, payload):
-    # Una restricción que no es la del inbox (decisión 5A, L28): no es un duplicado del mensaje.
+    # Una restricción que no es la del inbox no es un duplicado del mensaje.
     for _ in range(2):
         await session.execute(
             insert(CorteEntregasORM).values(

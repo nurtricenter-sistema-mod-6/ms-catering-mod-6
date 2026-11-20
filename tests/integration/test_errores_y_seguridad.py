@@ -1,5 +1,5 @@
-"""Pruebas de integración del pipeline de errores (S19), la autenticación (S2), la
-pertenencia por `paciente_id` (S4) y el reloj del negocio (S21).
+"""Pruebas de integración del pipeline de errores (D2), la autenticación (S2), la
+pertenencia por `paciente_id` (S4) y el reloj del negocio (D7).
 
 Todo pasa por la app FastAPI real sobre PostgreSQL, con el cliente de
 `conftest.py`: autenticación activada y token de `admin` por defecto. Cada test
@@ -62,7 +62,7 @@ def _assert_cuerpo_de_error(respuesta, status: int, codigo: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S19 — ninguna entrada realista del cliente produce un 500
+# D2 — ninguna entrada realista del cliente produce un 500
 # ---------------------------------------------------------------------------
 
 def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, int, str]]:
@@ -165,7 +165,7 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
         ),
         ("PUT", "/calendarios", {"json": {}}, 405, "METODO_NO_PERMITIDO"),
         ("GET", "/no-existe", {}, 404, "RECURSO_NO_ENCONTRADO"),
-        # L50 #20: sin redirección 307 por la barra final; ese path no existe.
+        # Sin redirección 307 por la barra final; ese path no existe.
         ("GET", "/calendarios/", {}, 404, "RECURSO_NO_ENCONTRADO"),
     ]
 
@@ -256,7 +256,7 @@ async def test_un_conflicto_de_estado_devuelve_409_con_cuerpo_codigo_y_mensaje(c
 
 
 # ---------------------------------------------------------------------------
-# S19 — 503 con la base inalcanzable y 500 residual
+# D2.1 — 503 con la base inalcanzable y 500 residual
 # ---------------------------------------------------------------------------
 
 async def test_con_la_base_inalcanzable_un_endpoint_devuelve_503_servicio_no_disponible(cliente):
@@ -539,7 +539,7 @@ async def test_un_nutricionista_lee_el_calendario_de_cualquier_paciente(cliente)
 
 
 # ---------------------------------------------------------------------------
-# S21 — el "hoy" de la regla de 2 días es el de America/La_Paz
+# D7 — el "hoy" de la regla de 2 días es el de America/La_Paz
 # ---------------------------------------------------------------------------
 
 class RelojFijo(Reloj):

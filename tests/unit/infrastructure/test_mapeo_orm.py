@@ -243,12 +243,9 @@ def test_los_modelos_orm_declaran_las_restricciones_que_protegen_los_datos():
 
 
 def test_las_colecciones_del_agregado_prohiben_la_carga_perezosa_implicita():
-    """Regresión del hallazgo corregido (ver tests/README.md §8).
+    """Con `AsyncSession`, una carga perezosa no puede hacer I/O (`MissingGreenlet`, 500).
 
-    Con `AsyncSession`, una carga perezosa no puede hacer I/O: antes de la
-    corrección, `guardar()` releía el calendario sin sus colecciones y todo
-    comando de modificación terminaba en 500 (`MissingGreenlet`). `lazy="raise"`
-    convierte cualquier olvido futuro en un error explícito, y `_EAGER` es la
+    `lazy="raise"` convierte cualquier olvido en un error explícito, y `_EAGER` es la
     única vía de carga.
     """
     # Arrange

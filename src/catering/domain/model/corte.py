@@ -1,4 +1,4 @@
-"""Corte D-1 (S11): las entregas de mañana quedan confirmadas para que producción las prepare.
+"""Corte D-1: las entregas de mañana quedan confirmadas para que producción las prepare.
 
 El corte se arma en la víspera, después de la hora de corte en America/La_Paz. A esa hora la
 regla de 2 días de anticipación ya no permite cambiar las entregas de mañana, así que lo que se

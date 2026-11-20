@@ -1,4 +1,4 @@
-"""Los payloads respetan los contratos de Eventos_Integracion_NUR-TRICENTER.docx (sección 4)."""
+"""Los payloads respetan los contratos del catálogo de eventos de integración (docs/DESIGN.md §9)."""
 from datetime import date
 from uuid import uuid4
 

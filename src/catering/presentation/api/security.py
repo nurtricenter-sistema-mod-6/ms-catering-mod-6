@@ -4,10 +4,10 @@ El gateway firma el token (HS256) con el secreto compartido y pone el rol en el 
 Validarlo también aquí evita que alguien se salte el gateway llamando directo al puerto del servicio.
 La autenticación está activada por defecto (S2); apagarla exige `AUTH_HABILITADA=false`.
 
-Pertenencia (S4, INC-2 opción A): con rol `paciente`, el claim `paciente_id` identifica al
+Pertenencia (S4): con rol `paciente`, el claim `paciente_id` identifica al
 paciente; un recurso de otro paciente, o un token de paciente sin ese claim, responde 403.
 
-S27 (D2.1): todo 401 y todo 403 llevan el mensaje fijo del catálogo común; el motivo concreto
+D2.1: todo 401 y todo 403 llevan el mensaje fijo del catálogo común; el motivo concreto
 solo va al log, para no revelar si el token, el rol o el recurso fueron el problema.
 """
 import logging
@@ -82,7 +82,7 @@ def proteger(lectura: Iterable[str], escritura: Iterable[str]) -> Callable:
         payload = validar_token(credenciales.credentials)
         permitidos = roles_lectura if request.method in _METODOS_LECTURA else roles_escritura
         rol = payload.get("rol")
-        # Decisión 8A (L28) y S8: un claim `rol` que no es texto (lista, objeto) no es ningún
+        # S8: un claim `rol` que no es texto (lista, objeto) no es ningún
         # rol → 403, también si la lista trae un rol permitido.
         if not isinstance(rol, str) or rol not in permitidos:
             raise _acceso_denegado(f"El rol '{rol}' no puede realizar esta operación")

@@ -72,7 +72,7 @@ def construir_calendario(direccion_domicilio):
         cal = construir_calendario(estado=EstadoCalendario.CANCELADO)  # no modificable
         cal = construir_calendario(plan_nutricional_id=uuid4())
 
-    `crear` exige 15 o 30 días (I-C1, S17). Un rango más corto, útil para no repetir días
+    `crear` exige 15 o 30 días (I-C1). Un rango más corto, útil para no repetir días
     en un test, se arma rehidratando por el constructor (que no valida), igual que PAUSADO:
     ese calendario no trae el evento CalendarioEntregaCreado.
     """
