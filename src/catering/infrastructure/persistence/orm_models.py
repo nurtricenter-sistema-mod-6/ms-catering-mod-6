@@ -252,6 +252,8 @@ class OutboxORM(Base):
     publicado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     intentos: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     ultimo_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # El relay la fija al llegar al tope de intentos: la fila se aparta y deja de bloquear la cola.
+    fallido_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class EventoProcesadoORM(Base):

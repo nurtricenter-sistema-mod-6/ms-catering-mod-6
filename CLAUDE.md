@@ -139,7 +139,7 @@ en este orden: catálogo, productor, consumidores (G2).
 - **M1**: un único exchange topic durable `nurtricenter.events`; routing keys `<entidad>.<participio>` en snake_case; una cola `<servicio>.eventos` por servicio.
 - **M2**: DLX `nurtricenter.events.dlx` con una cola `<cola>.dlq` por consumidor; un mensaje inválido o agotado nunca se descarta.
 - **M3**: un fallo transitorio se reintenta una vez y después va a la DLQ; un payload que viola el contrato va directo a la DLQ.
-- **M4**: el Outbox se escribe en la misma transacción que el agregado; un relay lo publica con publisher confirms y `message_id` es el id de la fila de outbox.
+- **M4**: el Outbox se escribe en la misma transacción que el agregado; un relay lo publica con publisher confirms y `message_id` es el id de la fila de outbox. El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
 - **M5**: el Inbox (`message_id`) y el efecto del manejador se guardan en una sola transacción.
 - **M6**: los manejadores son además idempotentes.
 - **M7**: ids UUID en texto, fechas `YYYY-MM-DD`; cada evento conserva el estilo de su productor (Python snake_case, .NET camelCase) y los consumidores toleran los dos.

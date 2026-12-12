@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 _LOTE = 50
 _TIMEOUT_PUBLICACION_SEGUNDOS = 5.0
+TOPE_INTENTOS = 10
 
 
 class OutboxRelay:
@@ -63,22 +64,34 @@ class OutboxRelay:
             await asyncio.sleep(self._intervalo)
 
     async def publicar_pendientes(self) -> int:
-        """Publica un lote de pendientes. Devuelve cuántos se publicaron."""
+        """Publica un lote de pendientes. Devuelve cuántos se publicaron.
+
+        Una fila que falla con el broker disponible suma un intento y corta el lote (se conserva
+        el orden); al llegar a TOPE_INTENTOS se marca `fallido_en` y el lote sigue. Una caída del
+        broker no cuenta intentos: no es culpa de ninguna fila.
+        """
         publicados = 0
         async with self._session_factory() as session, session.begin():
             # SKIP LOCKED: con varias réplicas, cada fila la toma un solo relay.
             filas = (
                 await session.execute(
                     select(OutboxORM)
-                    .where(OutboxORM.publicado_en.is_(None))
+                    .where(OutboxORM.publicado_en.is_(None), OutboxORM.fallido_en.is_(None))
                     .order_by(OutboxORM.ocurrido_en)
                     .limit(_LOTE)
                     .with_for_update(skip_locked=True)
                 )
             ).scalars().all()
+            if not filas:
+                return 0
+            try:
+                exchange = await self._obtener_exchange()
+            except Exception as error:
+                logger.warning("Broker no disponible; se reintentará en la próxima vuelta: %s", error)
+                await self._cerrar_conexion()
+                return 0
             for fila in filas:
                 try:
-                    exchange = await self._obtener_exchange()
                     await asyncio.wait_for(
                         exchange.publish(_a_mensaje_amqp(fila), routing_key=fila.routing_key),
                         timeout=_TIMEOUT_PUBLICACION_SEGUNDOS,
@@ -86,6 +99,21 @@ class OutboxRelay:
                 except Exception as error:
                     fila.intentos += 1
                     fila.ultimo_error = f"{type(error).__name__}: {error}"[:500]
+                    if fila.intentos >= TOPE_INTENTOS:
+                        # Fila envenenada: se aparta para que no bloquee a las que vienen detrás.
+                        fila.fallido_en = datetime.now(timezone.utc)
+                        logger.error(
+                            "%s (%s, %s) falló %d veces y se marcó como fallido: %s",
+                            fila.tipo, fila.id, fila.routing_key, fila.intentos, fila.ultimo_error,
+                        )
+                        # El fallo pudo cerrar el canal: se reabre antes de seguir con la siguiente.
+                        await self._cerrar_conexion()
+                        try:
+                            exchange = await self._obtener_exchange()
+                        except Exception as error_conexion:
+                            logger.warning("Broker no disponible tras apartar %s: %s", fila.id, error_conexion)
+                            break
+                        continue
                     logger.warning(
                         "No se pudo publicar %s (%s), intento %d: %s",
                         fila.tipo, fila.id, fila.intentos, fila.ultimo_error,

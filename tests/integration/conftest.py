@@ -134,7 +134,27 @@ async def motor_test(comprobar_bd: str):
 
 
 @pytest_asyncio.fixture
-async def cliente(motor_test) -> AsyncGenerator[AsyncClient, None]:
+async def fabrica_sesion(motor_test):
+    """Sesiones atadas a la transacción externa del test (ver `cliente`).
+
+    `cliente` la usa para la app; un test que la pida además lee y escribe la base dentro
+    de la misma transacción (por ejemplo, el relay del outbox) sin que nada se confirme.
+    """
+    conexion = await motor_test.connect()
+    transaccion = await conexion.begin()
+    try:
+        yield async_sessionmaker(
+            bind=conexion,
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        )
+    finally:
+        await transaccion.rollback()
+        await conexion.close()
+
+
+@pytest_asyncio.fixture
+async def cliente(fabrica_sesion) -> AsyncGenerator[AsyncClient, None]:
     """Cliente HTTP contra la app FastAPI real, dentro de una transacción reversible.
 
     Este es el corazón del aislamiento, y merece explicarse porque no es obvio.
@@ -162,16 +182,9 @@ async def cliente(motor_test) -> AsyncGenerator[AsyncClient, None]:
       estaba guardado.
 
     Como nada se confirma, no hace falta `TRUNCATE` entre tests ni una base de
-    datos aparte: la base de desarrollo queda intacta.
+    datos aparte: la base de desarrollo queda intacta. Los pasos 1 y 3 viven en la
+    fixture `fabrica_sesion`.
     """
-    conexion = await motor_test.connect()
-    transaccion = await conexion.begin()
-
-    fabrica_sesion = async_sessionmaker(
-        bind=conexion,
-        expire_on_commit=False,
-        join_transaction_mode="create_savepoint",
-    )
 
     async def _sesion_de_test() -> AsyncGenerator[AsyncSession, None]:
         # Mismo contrato que el `get_db_session` de producción: commit al salir,
@@ -204,5 +217,3 @@ async def cliente(motor_test) -> AsyncGenerator[AsyncClient, None]:
     finally:
         app.dependency_overrides.clear()
         settings.auth_habilitada = auth_previa
-        await transaccion.rollback()
-        await conexion.close()

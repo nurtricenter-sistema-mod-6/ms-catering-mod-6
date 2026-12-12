@@ -5,13 +5,13 @@ tres talleres del módulo de testing, con la misma arquitectura que
 `ms-plan-nutricional`:
 
 - **Taller de Unit Tests** → `tests/unit/` — 437 tests, sin base de datos.
-- **Taller de Integration Tests** → `tests/integration/` — 95 tests contra la API
+- **Taller de Integration Tests** → `tests/integration/` — 101 tests contra la API
   y PostgreSQL reales (11 de ellos validan el propio entorno, sección 10).
 - **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
   del consumidor simulado `app-paciente`, 1 verificación de provider y 12 tests
   que validan el entorno (sección 11).
 
-**548 tests · 80,97 % de cobertura solo con las unitarias**. La sección 7 explica cómo se mide la cobertura.
+**566 tests · 80,41 % de cobertura solo con las unitarias**. La sección 7 explica cómo se mide la cobertura.
 
 ---
 
@@ -210,7 +210,7 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 | `unit/infrastructure/test_mapeo_orm.py` | 10 | Ida y vuelta dominio↔ORM, restricciones del esquema, `lazy="raise"` |
 | `unit/infrastructure/test_calendario_repository_mock.py` | 8 | Repositorio en memoria (almacén compartido) |
 
-### Capa de integración — 95 tests
+### Capa de integración — 101 tests
 
 | Archivo | Tests | Qué cubre |
 |---|---|---|
@@ -222,6 +222,7 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 | `integration/test_saga_corte_y_auditoria.py` | 15 | Saga de corte y auditoría de fechas |
 | `integration/test_consumidor_inbox_dlq.py` | 6 | Consumidor, Inbox y DLQ |
 | `integration/test_auditoria_api.py` | 3 | Fechas de auditoría en `-04:00` |
+| `integration/test_outbox_relay.py` | 3 | Relay del outbox: tope de intentos, broker caído y fallo único (el broker es un exchange falso; la base, la real) |
 
 ### Capa de contrato — 16 tests
 
@@ -231,7 +232,7 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 | `contract/provider/test_verificar_calendarios_provider.py` | 1 |
 | `contract/test_convenciones_contrato.py` | 12 |
 
-**Total: 548 tests** (437 unitarias + 95 de integración + 16 de contrato).
+**Total: 566 tests** (449 unitarias + 101 de integración + 16 de contrato).
 
 ---
 

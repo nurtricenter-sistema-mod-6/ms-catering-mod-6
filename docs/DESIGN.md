@@ -413,7 +413,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `planes_nutricionales_conocidos` | `paciente_id` | Réplica del plan vigente por paciente |
 | `cortes_entregas` | `fecha_entrega` | Corte D-1 ya confirmado; la PK hace idempotente el corte |
 | `contratos_anulados` | `contrato_id` | Anulaciones que llegaron antes que su contratación |
-| `outbox` | `id` | Eventos por publicar: `tipo`, `routing_key`, `payload` JSONB, `ocurrido_en`, `publicado_en`, `intentos`, `ultimo_error` |
+| `outbox` | `id` | Eventos por publicar: `tipo`, `routing_key`, `payload` JSONB, `ocurrido_en`, `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`; índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
 | `eventos_procesados` | `message_id` | Inbox (M5) |
 
 **Agregado completo.** Las colecciones de `CalendarioEntregaORM` son `lazy="raise"`; toda lectura pasa por `_EAGER` (`selectinload`) y nunca se usa `session.get()` para el agregado. Las colecciones se leen con orden explícito (`fecha`, `(fecha_creacion, id)`).
@@ -431,6 +431,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `9b3f5c2e8a71` | Planes nutricionales conocidos |
 | `c4d8e2f61a90` | Saga, corte D-1 y fechas de auditoría |
 | `d7a1f3b9c2e4` | Dirección pendiente, contratos anulados y un calendario activo por paciente |
+| `e5b2c8d1f3a7` | `outbox.fallido_en` (tope de intentos del relay); `ix_outbox_pendientes` excluye las filas apartadas |
 
 ## 15. Plan de pruebas
 
@@ -465,7 +466,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | D8 fechas de auditoría | `auditoria.py`, `mappers.py` | `tests/unit/presentation/test_mappers_auditoria.py`, `tests/integration/test_auditoria_api.py` |
 | Errores y respuestas (A5, D2, D2.1) | `errores.py`, `errores_genericos.py`, `limites.py`, `schemas.py` | `tests/unit/presentation/test_exception_handlers.py`, `test_limites.py`, `tests/integration/test_respuestas_api.py` |
 | M2–M3 DLX, DLQ y reintento | `consumidor.py` (`decidir`) | `tests/unit/infrastructure/test_consumidor.py`, `tests/integration/test_consumidor_inbox_dlq.py` |
-| M4 outbox | `calendario_repository_impl.py`, `outbox_relay.py` | `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_saga_corte_y_auditoria.py` |
+| M4 outbox | `calendario_repository_impl.py`, `outbox_relay.py` | `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_saga_corte_y_auditoria.py`, `tests/integration/test_outbox_relay.py` (tope de intentos, broker caído y fallo único, con un exchange falso) |
 | M5 inbox | `consumidor.py`, `EventoProcesadoORM` | `tests/integration/test_consumidor_inbox_dlq.py` |
 | H1 Consul | `infrastructure/discovery/consul.py` | `tests/unit/infrastructure/test_registro_consul.py` |
 | H2 `/health` | `routers/health.py` | `tests/integration/test_errores_y_seguridad.py`, `tests/unit/presentation/test_composicion_de_la_app.py` |
@@ -548,7 +549,7 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Cola | `ms-catering.eventos`, durable, enlazada con una routing key por manejador de `REACCIONES` |
 | DLX y DLQ (M2) | Exchange direct durable `nurtricenter.events.dlx` y cola `ms-catering.eventos.dlq` enlazada con la routing key `ms-catering.eventos`. La cola principal lleva `x-dead-letter-exchange` y `x-dead-letter-routing-key` |
 | Reintento y DLQ (M3) | `decidir()`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload no objeto, `KeyError`/`TypeError`/`ValueError` en el manejador) o regla de negocio (`CateringDomainError`) → **directo a la DLQ**; fallo transitorio → un reintento (`nack(requeue=True)` tras 1 s) y, si ya venía `redelivered`, a la DLQ. `prefetch_count=10`; `connect_robust` reconecta solo |
-| Outbox (M4) | La fila de `outbox` se escribe en la **misma sesión y transacción** que el agregado (`guardar`, `registrar_rechazo`, `registrar_corte`). `OutboxRelay` lee lotes de 50 con `FOR UPDATE SKIP LOCKED` (varias réplicas), publica con publisher confirms (timeout 5 s), `message_id` = id de la fila de outbox, mensaje persistente. Si falla, sube `intentos`, guarda `ultimo_error` y corta la vuelta para conservar el orden |
+| Outbox (M4) | La fila de `outbox` se escribe en la **misma sesión y transacción** que el agregado (`guardar`, `registrar_rechazo`, `registrar_corte`). `OutboxRelay` lee lotes de 50 con `FOR UPDATE SKIP LOCKED` (varias réplicas), publica con publisher confirms (timeout 5 s), `message_id` = id de la fila de outbox, mensaje persistente. Si el broker no responde al abrir el exchange, corta la vuelta sin contar intentos. Si falla la publicación de una fila con el broker disponible, sube `intentos`, guarda `ultimo_error` y corta la vuelta para conservar el orden; al llegar a `TOPE_INTENTOS` (10) marca `fallido_en`, lo registra como error, reabre el exchange y sigue con la siguiente fila |
 | Inbox (M5) | `eventos_procesados` (`message_id`, `routing_key`): efecto e inbox en **una sola transacción**. Sin `message_id` se usa el hash SHA-256 de la routing key y el cuerpo. Solo el choque con la restricción `eventos_procesados_pkey` es «ya procesado»; otra `IntegrityError` es transitoria |
 | JWT (S2, S6) | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` de las mismas variables que el resto; `sub`, `exp`, `iss`, `aud` obligatorios; autenticación activada por defecto |
 | Consul (H1) | `RegistroConsul` se anuncia como `ms-catering` (ID `ms-catering-<hostname>`) con la IP del contenedor, tags `nurtricenter`, `python`, `fastapi` y un check HTTP a `/health` cada 10 s (timeout 3 s, deregistro tras 1 min crítico). Reintenta cada 5 s sin bloquear el arranque. Solo si `CONSUL_URL` está definida |
