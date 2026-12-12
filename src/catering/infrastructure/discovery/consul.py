@@ -41,7 +41,8 @@ class RegistroConsul:
             "Tags": ["nurtricenter", "python", "fastapi"],
             "Check": {
                 "HTTP": f"http://{self._direccion}:{self._puerto}/health",
-                "Interval": "10s",
+                # R-12: con 5 s (y 3 s de espera) una caída sale del balanceo del gateway en <= 8 s.
+                "Interval": "5s",
                 "Timeout": "3s",
                 "DeregisterCriticalServiceAfter": "1m",
             },
