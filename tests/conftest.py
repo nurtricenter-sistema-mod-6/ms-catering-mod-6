@@ -114,7 +114,7 @@ def construir_calendario(direccion_domicilio):
             )
         # El estado se cambia al final: un calendario no ACTIVO ya no admite cambios.
         if estado is EstadoCalendario.CANCELADO:
-            calendario.cancelar_calendario()
+            calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
         elif estado is EstadoCalendario.COMPLETADO:
             calendario.completar_calendario()
         elif estado is EstadoCalendario.PAUSADO:

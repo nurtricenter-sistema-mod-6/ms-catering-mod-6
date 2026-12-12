@@ -13,6 +13,11 @@ from catering.domain.model.enums import EstadoCalendario, EstadoEntrega
 from catering.domain.model.value_objects import DireccionEntrega
 
 
+# Un calendario cancelado conserva PROGRAMADA las entregas dentro de los 2 días de
+# anticipación: esas se entregan igual. Completado y descartado no entregan nada más.
+_ESTADOS_CON_ENTREGAS = (EstadoCalendario.ACTIVO, EstadoCalendario.CANCELADO)
+
+
 @dataclass(frozen=True)
 class EntregaConfirmada:
     entrega_id: UUID
@@ -34,10 +39,11 @@ class EntregasDelDiaConfirmadas:
     def armar(
         cls, fecha_entrega: date, calendarios: list[CalendarioEntrega], confirmado_en: datetime
     ) -> "EntregasDelDiaConfirmadas":
-        """Toma las entregas PROGRAMADA de esa fecha de los calendarios ACTIVO.
+        """Toma las entregas PROGRAMADA de esa fecha de los calendarios ACTIVO o CANCELADO.
 
-        Quedan fuera los días sin entrega (SIN_ENTREGA), las canceladas y los calendarios que no
-        están activos (cancelados, completados o descartados por la saga).
+        Quedan fuera los días sin entrega (SIN_ENTREGA), las canceladas y los calendarios
+        completados o descartados por la saga. De un calendario cancelado solo quedan
+        PROGRAMADA las entregas que la cancelación no alcanzó por la regla de 2 días.
         """
         entregas = [
             EntregaConfirmada(
@@ -50,7 +56,7 @@ class EntregasDelDiaConfirmadas:
                 direccion_entrega=entrega.direccion,
             )
             for calendario in calendarios
-            if calendario.estado == EstadoCalendario.ACTIVO
+            if calendario.estado in _ESTADOS_CON_ENTREGAS
             for entrega in calendario.entregas
             if entrega.fecha == fecha_entrega and entrega.estado == EstadoEntrega.PROGRAMADA
         ]

@@ -131,12 +131,25 @@ def test_cancelar_calendario_anota_solo_las_fechas_programadas_canceladas(constr
     calendario.extraer_eventos()
 
     # Act
-    calendario.cancelar_calendario()
+    calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
 
     # Assert
     [evento] = calendario.eventos
     assert isinstance(evento, CalendarioEntregaCancelado)
     assert evento.fechas_canceladas == (date(2026, 1, 1), date(2026, 1, 3))
+
+
+def test_cancelar_calendario_no_anota_las_fechas_dentro_de_los_dos_dias(construir_calendario):
+    # Arrange — R-5: hoy y mañana se entregan igual, así que no viajan como canceladas
+    calendario = construir_calendario(fecha_fin=date(2026, 1, 4))
+    calendario.extraer_eventos()
+
+    # Act
+    calendario.cancelar_calendario(date(2026, 1, 1))
+
+    # Assert
+    [evento] = calendario.eventos
+    assert evento.fechas_canceladas == (date(2026, 1, 3), date(2026, 1, 4))
 
 
 def test_completar_calendario_anota_entregas_realizadas_y_dias_sin_entrega(construir_calendario):

@@ -67,7 +67,7 @@ def test_cambiar_direccion_fuera_del_rango_del_calendario_lanza_error(
 - Guardas en orden: ACTIVO → rango → anticipación → entrega existe → PROGRAMADA.
 - `EntregaNoEncontradaError` solo es alcanzable con un calendario rehidratado al
   que le falta una entrega (la factoría genera todos los días).
-- `cancelar_calendario` cancela solo las PROGRAMADAS.
+- `cancelar_calendario(fecha_solicitud)` cancela solo las PROGRAMADAS desde `fecha_solicitud` + 2 días.
 - `registrar_direccion_habitual` **no** verifica que el calendario esté activo (hallazgo).
 - Nombres de dirección habitual: comparación exacta.
 - Las propiedades devuelven copias **superficiales**: la lista es nueva, las

@@ -97,7 +97,7 @@ def test_calendario_cancelado_se_publica_con_las_fechas_canceladas(construir_cal
     # Arrange
     calendario = construir_calendario(fecha_fin=date(2026, 1, 2))
     calendario.extraer_eventos()
-    calendario.cancelar_calendario()
+    calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
 
     # Act
     mensaje = _unico_mensaje(calendario)

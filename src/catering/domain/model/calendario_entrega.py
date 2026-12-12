@@ -370,12 +370,20 @@ class CalendarioEntrega:
             )
         )
 
-    def cancelar_calendario(self) -> None:
+    def cancelar_calendario(self, fecha_solicitud: date) -> None:
+        """Cancela las entregas programadas desde `fecha_solicitud` + 2 días.
+
+        La regla de 2 días de anticipación también rige la cancelación: hoy y mañana ya pueden
+        estar confirmadas en el corte D-1, así que siguen PROGRAMADA y se entregan.
+        """
         self._verificar_activo()
         self._estado = EstadoCalendario.CANCELADO
+        anticipacion = AnticipacionMinima()
         canceladas: list[date] = []
         for entrega in self._entregas:
-            if entrega.estado == EstadoEntrega.PROGRAMADA:
+            if entrega.estado == EstadoEntrega.PROGRAMADA and anticipacion.es_valida(
+                entrega.fecha, fecha_solicitud
+            ):
                 entrega.cancelar()
                 canceladas.append(entrega.fecha)
         self._eventos.append(

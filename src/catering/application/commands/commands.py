@@ -54,3 +54,4 @@ class AsignarDireccionHabitualADiaCommand:
 @dataclass(frozen=True)
 class CancelarCalendarioCommand:
     calendario_id: UUID
+    fecha_solicitud: date

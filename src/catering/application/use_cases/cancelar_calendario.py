@@ -12,5 +12,5 @@ class CancelarCalendarioUseCase:
         if calendario is None:
             raise CalendarioNoEncontradoError(cmd.calendario_id)
 
-        calendario.cancelar_calendario()
+        calendario.cancelar_calendario(cmd.fecha_solicitud)
         await self._repo.guardar(calendario)

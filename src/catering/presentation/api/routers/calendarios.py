@@ -215,9 +215,12 @@ async def obtener_calendario(
 async def cancelar_calendario(
     calendario_id: UUID,
     repo: CalendarioEntregaRepository = Depends(_get_repo),
+    reloj: Reloj = Depends(_get_reloj),
 ):
     uc = CancelarCalendarioUseCase(repo)
-    await uc.ejecutar(CancelarCalendarioCommand(calendario_id=calendario_id))
+    await uc.ejecutar(
+        CancelarCalendarioCommand(calendario_id=calendario_id, fecha_solicitud=reloj.hoy_negocio())
+    )
     # La cancelación es lógica: el calendario sigue existiendo, en estado CANCELADO.
     return await _calendario_como_su_get(calendario_id, repo)
 

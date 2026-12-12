@@ -660,7 +660,7 @@ def test_cancelar_un_calendario_cancela_en_cascada_solo_las_entregas_programadas
     calendario.marcar_dia_sin_entrega(DIA_5, FECHA_SOLICITUD_VALIDA)
 
     # Act
-    calendario.cancelar_calendario()
+    calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
 
     # Assert
     assert calendario.estado is EstadoCalendario.CANCELADO
@@ -677,10 +677,44 @@ def test_cancelar_respeta_las_entregas_ya_entregadas(construir_calendario):
     _entrega_del(calendario, FECHA_INICIO).registrar_entrega()
 
     # Act
-    calendario.cancelar_calendario()
+    calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
 
     # Assert
     assert _entrega_del(calendario, FECHA_INICIO).estado is EstadoEntrega.ENTREGADA
+
+
+def test_cancelar_mantiene_las_entregas_de_hoy_y_manana_y_cancela_desde_pasado_manana(
+    construir_calendario,
+):
+    # Arrange — R-5: la regla de 2 días (HU-28) también rige la cancelación; hoy y mañana
+    # ya pueden estar en producción por el corte D-1.
+    calendario = construir_calendario()
+    hoy = DIA_5
+
+    # Act
+    calendario.cancelar_calendario(hoy)
+
+    # Assert
+    assert calendario.estado is EstadoCalendario.CANCELADO
+    for entrega in calendario.entregas:
+        esperado = (
+            EstadoEntrega.CANCELADA if (entrega.fecha - hoy).days >= 2 else EstadoEntrega.PROGRAMADA
+        )
+        assert entrega.estado is esperado, entrega.fecha
+
+
+def test_cancelar_con_menos_de_dos_dias_para_el_fin_no_cancela_ninguna_entrega(
+    construir_calendario,
+):
+    # Arrange
+    calendario = construir_calendario()
+
+    # Act
+    calendario.cancelar_calendario(FECHA_FIN)
+
+    # Assert
+    assert calendario.estado is EstadoCalendario.CANCELADO
+    assert all(e.estado is EstadoEntrega.PROGRAMADA for e in calendario.entregas)
 
 
 @pytest.mark.parametrize("estado", ESTADOS_INACTIVOS, ids=lambda e: e.value)
@@ -690,7 +724,7 @@ def test_cancelar_un_calendario_no_activo_lanza_error(construir_calendario, esta
 
     # Act / Assert
     with pytest.raises(CalendarioInactivoError):
-        calendario.cancelar_calendario()
+        calendario.cancelar_calendario(FECHA_SOLICITUD_VALIDA)
 
     assert calendario.estado is estado
 

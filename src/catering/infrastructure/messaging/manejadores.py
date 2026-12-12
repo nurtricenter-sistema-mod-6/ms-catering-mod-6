@@ -4,7 +4,8 @@
   ms-contratos: `calendario.creado` con `contrato_id`, o `calendario.rechazado` si no se puede
   (DURACION_INVALIDA, FECHAS_INVALIDAS, CALENDARIO_SOLAPADO). Nunca falla en silencio.
 - contrato.anulado (CATERING): descarta el calendario del contrato si llegó a crearse (idempotente).
-- contrato.cancelado (CATERING): cancela el calendario activo.
+- contrato.cancelado (CATERING): cancela el calendario activo desde hoy + 2 días (regla de
+  anticipación); hoy y mañana se entregan igual.
 - contrato.completado (CATERING): completa el calendario activo.
 - plan_nutricional.creado: vincula el plan al calendario activo del paciente.
 - plan_nutricional.finalizado / plan_nutricional.cancelado: desvincula el plan; el calendario
@@ -20,6 +21,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from catering.application.reloj import Reloj
 from catering.domain.exceptions import (
     CalendarioSolapadoError,
     CateringDomainError,
@@ -36,6 +38,7 @@ from catering.infrastructure.messaging.consumidor import Manejador, campo
 from catering.infrastructure.persistence.calendario_repository_impl import (
     CalendarioEntregaRepositoryImpl,
 )
+from catering.infrastructure.reloj import RelojSistema
 
 logger = logging.getLogger(__name__)
 
@@ -186,13 +189,17 @@ plan_nutricional_cancelado = desvincular_plan
 plan_nutricional_finalizado = desvincular_plan
 
 
-async def cancelar_calendario(repo: CalendarioEntregaRepository, payload: dict) -> None:
+async def cancelar_calendario(
+    repo: CalendarioEntregaRepository, payload: dict, reloj: Reloj | None = None
+) -> None:
     if not _es_catering(payload):
         return
     calendario = await _calendario_activo(repo, payload)
     if calendario is None:
         return
-    calendario.cancelar_calendario()
+    # El "hoy" es el de procesamiento, no `fechaCancelacion`: si el mensaje llega tarde, solo se
+    # cancelan las fechas cuyo corte D-1 todavía no ocurrió (R-5).
+    calendario.cancelar_calendario((reloj or RelojSistema()).hoy_negocio())
     await repo.guardar(calendario)
 
 

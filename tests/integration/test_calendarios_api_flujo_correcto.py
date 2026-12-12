@@ -374,3 +374,22 @@ async def test_aislamiento_paso_2_el_calendario_del_test_anterior_ya_no_existe(c
 
     # Assert
     assert respuesta.status_code == 400
+
+
+async def test_cancelar_calendario_conserva_las_entregas_de_hoy_y_manana(cliente):
+    """R-5: la regla de 2 días rige la cancelación; hoy y mañana ya pueden estar en producción."""
+    # Arrange
+    _hoy_en_la_paz(2099, 1, 1)
+    respuesta = await cliente.post("/calendarios", json=cuerpo_calendario(str(uuid4())))
+    calendario_id = respuesta.json()["id"]
+
+    # Act
+    respuesta = await cliente.delete(f"/calendarios/{calendario_id}")
+
+    # Assert
+    assert respuesta.status_code == 200
+    calendario = respuesta.json()
+    assert calendario["estado"] == "CANCELADO"
+    assert entrega_del(calendario, "2099-01-01")["estado"] == "PROGRAMADA"
+    assert entrega_del(calendario, "2099-01-02")["estado"] == "PROGRAMADA"
+    assert {e["estado"] for e in calendario["entregas"] if e["fecha"] >= "2099-01-03"} == {"CANCELADA"}

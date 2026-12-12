@@ -85,7 +85,7 @@ Eventos publicados y consumidos, endpoints, errores, persistencia y decisiones: 
 - **Creación:** 15 o 30 días (I-C1), `fecha_fin >= fecha_inicio` y fechas entre 2000-01-01 y 2099-12-31 (I-C2), y un solo calendario activo por paciente (I-C3, también índice único parcial en la base).
 - Una sola dirección habitual principal (I-C4): registrar otra principal desmarca la anterior.
 - Orden de las guardas al modificar un día: calendario ACTIVO → fecha en rango → anticipación → entrega existe → entrega PROGRAMADA.
-- Solo una entrega `PROGRAMADA` es modificable; `cancelar_calendario` cancela en cascada solo las `PROGRAMADA`.
+- Solo una entrega `PROGRAMADA` es modificable; `cancelar_calendario(fecha_solicitud)` cancela en cascada solo las `PROGRAMADA` desde hoy + 2 días (R-5). Hoy y mañana siguen `PROGRAMADA` y el corte D-1 las incluye aunque el calendario esté `CANCELADO`.
 - `PAUSADO` no tiene método de dominio: solo llega por rehidratación.
 - Nombres de dirección habitual: comparación **exacta** (distingue mayúsculas).
 - `crear()` genera una entrega por día y valida I-C1..I-C3; el constructor (rehidratación) no valida. Es deliberado: `construir_calendario` lo usa para rangos cortos en los tests.

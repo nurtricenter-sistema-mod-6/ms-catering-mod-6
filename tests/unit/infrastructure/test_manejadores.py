@@ -1,9 +1,10 @@
 """Reacciones de catering a eventos de otros servicios, contra el repositorio en memoria (sin BD)."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 
+from catering.application.reloj import Reloj
 from catering.domain.model import EstadoCalendario, EstadoEntrega
 from catering.domain.model.eventos import (
     CalendarioEntregaCancelado,
@@ -27,6 +28,17 @@ from catering.infrastructure.messaging.manejadores import (
 from catering.infrastructure.persistence.calendario_repository_mock import (
     InMemoryCalendarioRepository,
 )
+from tests.conftest import FECHA_SOLICITUD_VALIDA
+
+
+class RelojFijo(Reloj):
+    """Reloj al mediodía de La Paz del día dado (D7)."""
+
+    def __init__(self, hoy: date) -> None:
+        self._hoy = hoy
+
+    def ahora(self) -> datetime:
+        return datetime(self._hoy.year, self._hoy.month, self._hoy.day, 12, tzinfo=timezone(timedelta(hours=-4)))
 
 
 @pytest.fixture
@@ -256,13 +268,17 @@ async def test_contrato_anulado_sin_calendario_queda_registrado(repo):
     assert await repo.contrato_esta_anulado(uuid4()) is False
 
 
-@pytest.mark.parametrize("reaccion", ["cancelar_calendario", "completar_calendario"])
-async def test_contrato_anulado_sobre_un_calendario_cerrado_no_hace_nada(repo, reaccion):
+@pytest.mark.parametrize(
+    "cerrar",
+    [lambda c: c.cancelar_calendario(FECHA_SOLICITUD_VALIDA), lambda c: c.completar_calendario()],
+    ids=["cancelado", "completado"],
+)
+async def test_contrato_anulado_sobre_un_calendario_cerrado_no_hace_nada(repo, cerrar):
     # Arrange
     paciente_id, contrato_id = uuid4(), uuid4()
     await servicio_contratado(repo, _contrato(paciente_id, contrato_id=contrato_id))
     calendario = await repo.obtener_por_contrato(contrato_id)
-    getattr(calendario, reaccion)()
+    cerrar(calendario)
     estado_previo = calendario.estado
 
     # Act
@@ -339,6 +355,23 @@ async def test_contrato_cancelado_cancela_el_calendario_y_anota_su_evento(repo):
     # Assert
     assert calendario.estado == EstadoCalendario.CANCELADO
     assert [type(e) for e in calendario.eventos] == [CalendarioEntregaCancelado]
+
+
+async def test_contrato_cancelado_respeta_los_dos_dias_con_el_hoy_del_reloj(repo):
+    # Arrange — R-5: el contrato empieza el 1/1 y se cancela el 3/1; el 3 y el 4 ya pueden
+    # estar en producción por el corte D-1, así que se entregan igual
+    paciente_id = uuid4()
+    calendario = await _calendario_contratado(repo, paciente_id)
+    calendario.extraer_eventos()
+
+    # Act
+    await cancelar_calendario(repo, _contrato(paciente_id), reloj=RelojFijo(date(2026, 1, 3)))
+
+    # Assert
+    canceladas = [e.fecha for e in calendario.entregas if e.estado is EstadoEntrega.CANCELADA]
+    assert canceladas[0] == date(2026, 1, 5)
+    [evento] = calendario.eventos
+    assert evento.fechas_canceladas == tuple(canceladas)
 
 
 async def test_contrato_sin_tipo_de_servicio_no_toca_el_calendario(repo):

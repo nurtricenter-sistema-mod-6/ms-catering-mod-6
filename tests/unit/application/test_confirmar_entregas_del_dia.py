@@ -111,6 +111,31 @@ def test_el_corte_excluye_dias_sin_entrega_y_calendarios_no_activos(construir_ca
     assert [e.calendario_id for e in corte.entregas] == [vigente.id]
 
 
+def test_el_corte_incluye_la_entrega_de_manana_de_un_calendario_cancelado_hoy(
+    construir_calendario,
+):
+    # Arrange — R-5: la cancelación respeta los 2 días, así que mañana se entrega igual
+    cancelado_hoy = construir_calendario()
+    cancelado_hoy.cancelar_calendario(MANANA - timedelta(days=1))
+
+    # Act
+    corte = EntregasDelDiaConfirmadas.armar(MANANA, [cancelado_hoy], datetime(2026, 1, 5, 18, tzinfo=LA_PAZ))
+
+    # Assert
+    assert [e.calendario_id for e in corte.entregas] == [cancelado_hoy.id]
+
+
+def test_el_corte_excluye_un_calendario_completado(construir_calendario):
+    # Arrange — completar no toca las entregas: siguen PROGRAMADA, pero ya no se preparan
+    completado = construir_calendario(estado=EstadoCalendario.COMPLETADO)
+
+    # Act
+    corte = EntregasDelDiaConfirmadas.armar(MANANA, [completado], datetime(2026, 1, 5, 18, tzinfo=LA_PAZ))
+
+    # Assert
+    assert corte.entregas == ()
+
+
 def test_el_corte_usa_la_direccion_vigente_del_dia(construir_calendario, direccion_trabajo):
     # Arrange
     calendario = construir_calendario()

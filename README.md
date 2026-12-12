@@ -62,7 +62,7 @@ El diagrama de clases y las máquinas de estado están en [`docs/DESIGN.md`](doc
 | La fecha del cambio está dentro del período | `_verificar_rango()` → `FechaFueraDeRangoError` |
 | Nombres de dirección habitual únicos (comparación exacta) | `registrar_direccion_habitual()` → `DireccionHabitualDuplicadaError` |
 | La dirección que el paciente no definió es un estado (D6) | `DireccionEntrega.pendiente`; el GET la devuelve como `direccionPendiente` |
-| Cancelar el calendario cancela las entregas `PROGRAMADA` | `cancelar_calendario()` en cascada (respeta `SIN_ENTREGA` y `ENTREGADA`) |
+| Cancelar el calendario cancela las entregas `PROGRAMADA` desde hoy + 2 días | `cancelar_calendario(fecha_solicitud)` en cascada (respeta `SIN_ENTREGA` y `ENTREGADA`); hoy y mañana se entregan igual y el corte D-1 las incluye |
 | El día de reposición se publica (D5) | `agregar_dia_reposicion()` emite `DiaReposicionAgregado` → `dia_reposicion.agregado` |
 | Un contrato anulado descarta su calendario | `descartar()`: estado `DESCARTADO`, idempotente, sin evento; si la anulación llega antes que la contratación queda en `contratos_anulados` y la contratación se rechaza con `CONTRATO_ANULADO` |
 | "Hoy" del negocio en America/La_Paz (D7) | Puerto `Reloj` (`application/reloj.py`); nunca `date.today()` en la lógica |

@@ -150,6 +150,7 @@ classDiagram
 | — | Solo una entrega `PROGRAMADA` es modificable → `ENTREGA_NO_MODIFICABLE` | — | `Entrega.es_modificable` |
 | — | Un UUID nulo no identifica a nadie → `ID_INVALIDO` (D6) | — | `CalendarioEntrega._verificar_id` |
 | — | La cancelación solo cancela en cascada las entregas `PROGRAMADA` (respeta `SIN_ENTREGA` y `ENTREGADA`) | — | `cancelar_calendario`, `descartar` |
+| HU-28 | `cancelar_calendario(fecha_solicitud)` respeta la anticipación de 2 días (R-5): solo cancela las entregas con `fecha - fecha_solicitud >= 2`; hoy y mañana siguen `PROGRAMADA` y se entregan, porque el corte D-1 ya pudo enviarlas a producción. `descartar` (saga) no aplica la regla: el contrato nunca llegó a confirmarse | — | `cancelar_calendario` |
 | — | Un calendario no activo no admite cambios → `CALENDARIO_INACTIVO` | — | `_verificar_activo` |
 | — | Desvincular un plan que no es el vinculado (evento tardío) no hace nada | — | `desvincular_plan_nutricional` |
 | — | La dirección que nadie definió es `pendiente=True`, nunca un dato inventado (D6) | — | `DireccionEntrega.pendiente_de_definir` |
@@ -178,7 +179,7 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> PROGRAMADA
     PROGRAMADA --> SIN_ENTREGA : marcar_dia_sin_entrega
-    PROGRAMADA --> CANCELADA : cancelar_calendario / descartar
+    PROGRAMADA --> CANCELADA : cancelar_calendario (desde hoy + 2) / descartar
     PROGRAMADA --> ENTREGADA : Entrega.registrar_entrega (sin llamador en el servicio)
 ```
 
@@ -218,7 +219,7 @@ Traductor único: `infrastructure/messaging/eventos_integracion.py` (`a_mensaje`
 | `direccion_entrega.cambiada` | `DireccionEntregaCambiada` | `nombre_direccion_habitual` es opcional: solo viaja con `origen = DIRECCION_HABITUAL` |
 | `dia_sin_entrega.marcado` | `DiaSinEntregaMarcado` | Informativo (M8) |
 | `dia_reposicion.agregado` | `DiaReposicionAgregado` | Informativo (M8): auditoría; la fecha nueva ya viaja en el corte D-1 |
-| `calendario.cancelado` | `CalendarioEntregaCancelado` | |
+| `calendario.cancelado` | `CalendarioEntregaCancelado` | `fechas_canceladas` = solo las fechas desde hoy + 2 días (R-5); hoy y mañana se entregan igual |
 | `calendario.completado` | `CalendarioEntregaCompletado` | Informativo (M8) |
 | `entregas_del_dia.confirmadas` | `TareaCorteEntregas` | Un mensaje por fecha; una fecha sin entregas registra el corte pero **no publica** |
 
@@ -230,7 +231,7 @@ Los manejadores están en `infrastructure/messaging/manejadores.py` (`REACCIONES
 |---|---|---|
 | `servicio.contratado` | `servicio_contratado` | Idempotente por `contrato_id`. Crea el calendario con la dirección pendiente y el plan recordado; responde `calendario.creado` o `calendario.rechazado` (`DURACION_INVALIDA`, `FECHAS_INVALIDAS`, `FECHA_FUERA_DEL_RANGO_ADMITIDO`, `FECHA_INICIO_ILEGIBLE`, `CALENDARIO_SOLAPADO`, `CONTRATO_ANULADO`). La duración debe ser un entero JSON (`type(x) is int`) |
 | `contrato.anulado` | `contrato_anulado` | Descarta el calendario del contrato (`DESCARTADO`). Si llegó antes que la contratación, lo registra en `contratos_anulados` y la contratación posterior se rechaza. Sobre un calendario `CANCELADO` o `COMPLETADO` no hace nada |
-| `contrato.cancelado` | `cancelar_calendario` | Cancela el calendario activo del paciente |
+| `contrato.cancelado` | `cancelar_calendario` | Cancela el calendario activo del paciente desde hoy + 2 días. El «hoy» es el del `Reloj` al procesar el mensaje, no `fechaCancelacion`: si el mensaje llega tarde, solo se cancelan fechas cuyo corte D-1 todavía no ocurrió |
 | `contrato.completado` | `completar_calendario` | Completa el calendario activo del paciente |
 | `plan_nutricional.creado` | `plan_nutricional_creado` | Recuerda el plan del paciente (`planes_nutricionales_conocidos`) y lo vincula al calendario activo y a sus entregas `PROGRAMADA` |
 | `plan_nutricional.cancelado`, `plan_nutricional.finalizado` | `desvincular_plan` | Olvida el plan y lo desvincula; el calendario sigue activo (lo rige el contrato) |
@@ -362,7 +363,7 @@ sequenceDiagram
     Note over T,DB: con varias réplicas, la PK de la fecha hace perder a la segunda (IntegrityError → no publica)
 ```
 
-Quedan fuera del corte los días `SIN_ENTREGA`, las entregas `CANCELADA` y los calendarios no activos. Las entregas se ordenan por `(paciente_id, entrega_id)`; `numero_dia` es `(fecha - fecha_inicio) + 1`.
+Quedan fuera del corte los días `SIN_ENTREGA`, las entregas `CANCELADA` y los calendarios `COMPLETADO`, `DESCARTADO` o `PAUSADO`. Un calendario `CANCELADO` entra con las entregas que siguen `PROGRAMADA`: son las de los 2 días que la cancelación no alcanzó (R-5). Las entregas se ordenan por `(paciente_id, entrega_id)`; `numero_dia` es `(fecha - fecha_inicio) + 1`.
 
 ### Día de reposición
 
