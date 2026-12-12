@@ -142,7 +142,7 @@ en este orden: catálogo, productor, consumidores (G2).
 - **M4**: el Outbox se escribe en la misma transacción que el agregado; un relay lo publica con publisher confirms y `message_id` es el id de la fila de outbox. El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
 - **M5**: el Inbox (`message_id`) y el efecto del manejador se guardan en una sola transacción.
 - **M6**: los manejadores son además idempotentes.
-- **M7**: ids UUID en texto, fechas `YYYY-MM-DD`; cada evento conserva el estilo de su productor (Python snake_case, .NET camelCase) y los consumidores toleran los dos.
+- **M7**: ids UUID en texto, fechas de negocio `YYYY-MM-DD` (los instantes de auditoría, timestamp ISO 8601); cada evento conserva el estilo de su productor (Python snake_case, .NET camelCase) y los consumidores toleran los dos.
 - **M8**: todo evento publicado tiene un consumidor con efecto o está marcado como informativo en el catálogo.
 
 **Seguridad (S).**
