@@ -10,6 +10,13 @@ Las pruebas de integración (`tests/integration/`) **no** usan nada de aquí: ti
 su propio `conftest.py` y trabajan sin dobles, contra PostgreSQL real.
 """
 
+import os
+
+# S6 (R-8): la configuración no trae secreto del JWT. Los tests usan uno propio, fijado antes de
+# importar `settings` (se instancia al importarse).
+os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-de-al-menos-32-bytes-de-largo")
+
+
 from datetime import date, timedelta
 from unittest.mock import AsyncMock
 from uuid import uuid4

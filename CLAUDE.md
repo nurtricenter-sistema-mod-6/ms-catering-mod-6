@@ -150,7 +150,7 @@ en este orden: catálogo, productor, consumidores (G2).
 - **S2**: el servicio vuelve a validar el JWT, con la autenticación activada por defecto.
 - **S3**: cada endpoint declara sus roles.
 - **S4**: con rol `paciente`, el servicio comprueba que el recurso sea suyo con el claim `paciente_id` (lo emite el gateway; sin él, 403). `sub` es el nombre de usuario, no el id del paciente.
-- **S6**: secreto, issuer y audience salen de `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE`, comunes a todos los servicios.
+- **S6**: secreto, issuer y audience salen de `JWT_SECRET`, `JWT_ISSUER` y `JWT_AUDIENCE`, comunes a todos los servicios, sin valores por defecto: salen del `.env` (no versionado; `.env.example` con marcadores) junto con las credenciales de RabbitMQ y de la base, y el servicio o el compose no arrancan si falta uno (R-8). Con la autenticación activada, sin `JWT_SECRET` la configuración no carga; los tests fijan el suyo en `tests/conftest.py`.
 - **S8**: autenticación por defecto; solo `/health` es anónimo. Un token con más de un `rol` (o un `rol` que no es texto) no tiene ningún rol → 403.
 - El gateway aplica además su matriz de roles por ruta y método; un path o método que la matriz no declara cae en la ruta comodín solo-admin.
 

@@ -13,7 +13,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: ${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}
       POSTGRES_DB: db_catering
     ports:
       # 5433 en el host — no colisiona con otros microservicios del grupo.
@@ -38,7 +38,9 @@ services:
     restart: "no"
     command: [ "uv", "run", "alembic", "upgrade", "head" ]
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:password@catering_db:5432/db_catering
+      DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}@catering_db:5432/db_catering
+      # S6: la migración no atiende HTTP, así que no recibe el secreto del JWT.
+      AUTH_HABILITADA: "false"
     networks:
       - nurtricenter_net
     depends_on:
@@ -50,14 +52,14 @@ services:
     image: betonavarro/ms-catering:0.2.0
     restart: always
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:password@catering_db:5432/db_catering
+      DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}@catering_db:5432/db_catering
       APP_ENV: docker
       SERVICIO_NOMBRE: ms-catering
       SERVICIO_PUERTO: 8000
       CONSUL_URL: http://consul:8500
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?falta en .env (ver .env.example)}:${RABBITMQ_PASSWORD:?falta en .env (ver .env.example)}@rabbitmq:5672/
       AUTH_HABILITADA: "true"
-      JWT_SECRET: ${JWT_SECRET:-nurtricenter-secreto-compartido-2026}
+      JWT_SECRET: ${JWT_SECRET:?falta en .env (ver .env.example)}
       JWT_ISSUER: ${JWT_ISSUER:-nurtricenter-gateway}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-nurtricenter-api}
     ports:

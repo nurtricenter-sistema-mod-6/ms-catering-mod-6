@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,10 +36,17 @@ class Settings(BaseSettings):
     # Seguridad: el token lo emite el api-gateway; aquí se valida con el mismo secreto e issuer.
     # S2: activada por defecto. Apagarla exige AUTH_HABILITADA=false explícito (solo desarrollo).
     auth_habilitada: bool = True
-    jwt_secret: str = "nurtricenter-secreto-compartido-2026"
+    # S6 (R-8): sin valor por defecto; con la autenticación activada, falta JWT_SECRET => no arranca.
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     jwt_issuer: str = "nurtricenter-gateway"
     jwt_audience: str = "nurtricenter-api"
+
+    @model_validator(mode="after")
+    def _exigir_secreto_jwt(self) -> "Settings":
+        if self.auth_habilitada and not self.jwt_secret.strip():
+            raise ValueError("Falta JWT_SECRET: el secreto del JWT no tiene valor por defecto (S6).")
+        return self
 
 
 settings = Settings()

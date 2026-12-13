@@ -180,10 +180,67 @@ src/catering/
 
 ---
 
-## Cómo ejecutar
+## Cómo levantarlo
+
+Guía autosuficiente: sirve igual en el monorepo y con este servicio como repositorio propio (Módulo 6).
+
+**Requisitos.** Docker con Compose v2; para desarrollar, Python 3.12 y uv. La infraestructura común (Consul,
+RabbitMQ, el API Gateway y la red externa `nurtricenter_net`) la levanta el repositorio `ms-api-gateway`
+(`docker compose up -d --build` allí, o el sistema completo con `scripts/levantar.ps1`).
+
+**1. Secretos (`.env`, S6).** Nada se versiona ni tiene valor por defecto: sin `.env` el compose no arranca.
+En el monorepo, `pwsh -File ms-api-gateway/scripts/generar-env.ps1` lo escribe. A mano:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Origen |
+|---|---|
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Copiar del `.env` de `ms-api-gateway`: deben ser idénticas en todo el sistema |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Copiar del `.env` de `ms-api-gateway` (el usuario lo crea RabbitMQ al iniciar su volumen) |
+| `CATERING_DB_PASSWORD` | Propia: letras y dígitos, por ejemplo `openssl rand -base64 24 \| tr -dc A-Za-z0-9` |
+| `DATABASE_URL`, `APP_ENV`, `LOG_LEVEL` | Solo para correr en el host: `postgresql+asyncpg://postgres:<CATERING_DB_PASSWORD>@localhost:5433/db_catering` |
+
+La base fija su contraseña al crear el volumen: si se cambia `CATERING_DB_PASSWORD`, hay que recrear el volumen
+(`docker compose down -v`, borra los datos).
+
+**2. Docker.**
+
+```bash
+docker compose up -d --build   # catering_db (PostgreSQL 15, host 5433; volumen `catering_postgres_data`) y la API en el host 8020
+```
+
+El servicio se registra en Consul como `ms-catering` y se usa por el gateway: `http://localhost:5000/catering/...`
+con un token de `POST /auth/login` (claves demo `CLAVE_<ROL>` del `.env` del gateway). El puerto 8020 queda solo
+para depurar; también exige token (S2).
+
+**3. En el equipo (desarrollo).**
+
+```bash
+docker compose up -d catering_db
+uv sync
+uv run alembic upgrade head          # el esquema lo crea Alembic
+uv run fastapi dev main.py           # http://localhost:8000; lee DATABASE_URL y JWT_SECRET del .env
+```
+
+Con la autenticación activada (S2, el valor por defecto) y sin `JWT_SECRET`, la configuración no carga y la API
+no arranca. Consul y RabbitMQ quedan desactivados en el host (`CONSUL_URL` y `RABBITMQ_URL` vacíos).
+
+**4. Tests.** No necesitan `.env`: inyectan su propio secreto de prueba.
+
+```bash
+uv run pytest tests/unit -q          # unitarias, sin base
+uv run pytest -q                     # suite completa: integración contra PostgreSQL migrado (TEST_DATABASE_URL o DATABASE_URL)
+```
+
+**5. CI/CD.** El pipeline corre los tests sin secretos y, para desplegar, inyecta como secretos del repositorio
+`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` y `CATERING_DB_PASSWORD` (los mismos nombres del `.env`); `JWT_ISSUER` y
+`JWT_AUDIENCE` pueden ser variables comunes.
+## Detalles de ejecución
 
 El `docker-compose.yml` necesita la red externa `nurtricenter_net`, que crea el compose del
-repositorio ms-api-gateway (Consul, RabbitMQ y gateway). Con esa red levantada:
+repositorio ms-api-gateway (Consul, RabbitMQ y gateway). Con esa red levantada y el `.env` completo:
 
 ```bash
 docker compose up -d
@@ -222,20 +279,6 @@ docker compose down                                            # detener (con -v
 
 La prueba de punta a punta del sistema y la colección Postman `NUR-TRICENTER-Defensa` viven en el
 repositorio ms-api-gateway.
-
-### Desarrollo en el host (sin contenedor de API)
-
-```bash
-docker compose up -d catering_db
-uv sync
-uv run alembic upgrade head
-uv run fastapi dev main.py
-# → http://localhost:8000/docs (solo con APP_ENV=development, el default)
-```
-
-En este modo la app lee `.env` (ver `.env.example`); el default de `settings.py` ya apunta a
-`localhost:5433`. Consul y RabbitMQ quedan desactivados por defecto (`CONSUL_URL`, `RABBITMQ_URL`
-vacíos); la autenticación está activada (S2).
 
 ### Migraciones (Alembic)
 

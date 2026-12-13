@@ -494,7 +494,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `OUTBOX_INTERVALO_SEGUNDOS` | `2.0` | Vuelta del relay |
 | `CORTE_HORA`, `CORTE_INTERVALO_SEGUNDOS` | `18:00`, `60.0` | Hora de corte (La Paz) y frecuencia del job |
 | `AUTH_HABILITADA` | `true` | S2; apagarla exige `false` explícito y solo en desarrollo |
-| `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_ISSUER`, `JWT_AUDIENCE` | `nurtricenter-secreto-compartido-2026`, `HS256`, `nurtricenter-gateway`, `nurtricenter-api` | S6, comunes a todos los servicios |
+| `JWT_SECRET`, `JWT_ALGORITHM`, `JWT_ISSUER`, `JWT_AUDIENCE` | — (obligatorio con `AUTH_HABILITADA=true`: sin él la configuración no carga, R-8), `HS256`, `nurtricenter-gateway`, `nurtricenter-api` | S6, comunes a todos los servicios |
 
 ### Local
 
@@ -505,7 +505,7 @@ uv run alembic upgrade head             # el esquema lo crea Alembic, no el comp
 uv run fastapi dev main.py              # API en el host, docs en /docs (solo APP_ENV=development, R-10)
 ```
 
-En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del gateway.
+En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del gateway. Los secretos (`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `CATERING_DB_PASSWORD`) salen del `.env` sin versionar y no tienen valor por defecto: sin ellos el compose no arranca (S6, R-8; plantilla en `.env.example`, guía en el README). `catering_migrate` corre con `AUTH_HABILITADA=false`: no atiende HTTP y no recibe el secreto.
 
 Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ rechaza la nueva declaración (`PRECONDITION_FAILED`): en desarrollo hay que borrarla una vez.
 
