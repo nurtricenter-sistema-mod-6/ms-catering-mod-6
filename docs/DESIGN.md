@@ -146,7 +146,7 @@ classDiagram
 | I-C4 | Una sola dirección habitual principal: registrar otra principal desmarca la anterior | — | `registrar_direccion_habitual` |
 | — | Nombre de dirección habitual único en el calendario (comparación exacta, distingue mayúsculas) → `DIRECCION_HABITUAL_DUPLICADA` | — | `registrar_direccion_habitual`; `uq_direcciones_calendario_nombre` |
 | — | **Anticipación mínima: 2 días** entre `fecha_solicitud` (hoy en La Paz) y la fecha de entrega → `ANTICIPACION_INSUFICIENTE` | RN de cambios con 2 días | `_verificar_anticipacion` |
-| — | Orden de guardas al modificar un día: calendario `ACTIVO` → fecha en rango → anticipación → la entrega existe → entrega `PROGRAMADA` | — | `cambiar_direccion_entrega`, `marcar_dia_sin_entrega`, `asignar_direccion_habitual_a_dia` |
+| — | Orden de guardas al modificar un día: calendario `ACTIVO` → fecha en el período (`FECHA_FUERA_DE_RANGO`) → anticipación → la entrega existe (`ENTREGA_NO_ENCONTRADA`) → entrega `PROGRAMADA` | — | `cambiar_direccion_entrega`, `marcar_dia_sin_entrega`, `asignar_direccion_habitual_a_dia` |
 | — | Solo una entrega `PROGRAMADA` es modificable → `ENTREGA_NO_MODIFICABLE` | — | `Entrega.es_modificable` |
 | — | Un UUID nulo no identifica a nadie → `ID_INVALIDO` (D6) | — | `CalendarioEntrega._verificar_id` |
 | — | La cancelación solo cancela en cascada las entregas `PROGRAMADA` (respeta `SIN_ENTREGA` y `ENTREGADA`) | — | `cancelar_calendario`, `descartar` |
@@ -377,28 +377,32 @@ Todo error responde `{ "codigo": "...", "mensaje": "..." }` (D2). Los códigos y
 
 ### Códigos propios
 
-| Código | HTTP | Caso |
-|---|---|---|
-| `ANTICIPACION_INSUFICIENTE` | 400 | Menos de 2 días entre hoy y la entrega |
-| `FECHA_FUERA_DE_RANGO` | 400 | La fecha no está en el período del calendario |
-| `DURACION_INVALIDA` | 400 | La duración no es de 15 o 30 días |
-| `FECHAS_INVALIDAS` | 400 | La fecha de fin es anterior a la de inicio |
-| `FECHA_FUERA_DEL_RANGO_ADMITIDO` | 400 | Fecha fuera de 2000-01-01…2099-12-31 |
-| `FECHA_INICIO_ILEGIBLE` | 400 | El contrato trae una fecha de inicio ilegible (solo viaja en `calendario.rechazado`) |
-| `ID_INVALIDO` | 400 | UUID mal formado, vacío o nulo |
-| `CALENDARIO_NO_ENCONTRADO` | 400 | Id bien formado de un calendario inexistente |
-| `ENTREGA_NO_ENCONTRADA` | 400 | No hay entrega en esa fecha |
-| `DIRECCION_HABITUAL_NO_ENCONTRADA` | 400 | No hay dirección habitual con ese nombre |
-| `PACIENTE_SIN_CALENDARIO_ACTIVO` | 400 | El paciente no tiene calendario activo |
-| `ENTREGA_NO_MODIFICABLE` | 409 | La entrega no está `PROGRAMADA` |
-| `CALENDARIO_INACTIVO` | 409 | El calendario no está `ACTIVO` |
-| `DIRECCION_HABITUAL_DUPLICADA` | 409 | Ya existe una habitual con ese nombre |
-| `CALENDARIO_SOLAPADO` | 409 | El paciente ya tiene un calendario activo |
-| `CONTRATO_ANULADO` | 409 | El contrato se anuló antes de la contratación (en la práctica solo viaja en `calendario.rechazado`) |
+| Código | HTTP | Excepción | Caso |
+|---|---|---|---|
+| `ANTICIPACION_INSUFICIENTE` | 400 | `AnticipacionInsuficienteError` | Menos de 2 días entre hoy y la entrega |
+| `FECHA_FUERA_DE_RANGO` | 400 | `FechaFueraDeRangoError` | La fecha no está en el período del calendario |
+| `DURACION_INVALIDA` | 400 | `DuracionInvalidaError` | La duración no es de 15 o 30 días |
+| `FECHAS_INVALIDAS` | 400 | `FechasInvalidasError` | La fecha de fin es anterior a la de inicio |
+| `FECHA_FUERA_DEL_RANGO_ADMITIDO` | 400 | `FechaFueraDelRangoAdmitidoError` | Fecha fuera de 2000-01-01…2099-12-31 |
+| `FECHA_INICIO_ILEGIBLE` | 400 | `FechaInicioIlegibleError` | El contrato trae una fecha de inicio ilegible (solo viaja en `calendario.rechazado`) |
+| `ID_INVALIDO` | 400 | `IdInvalidoError` | UUID nulo de paciente o plan; también un UUID mal formado en la ruta o la query (sin excepción de dominio: ver las reglas de mapeo) |
+| `CALENDARIO_NO_ENCONTRADO` | 400 | `CalendarioNoEncontradoError` | Id bien formado de un calendario inexistente |
+| `ENTREGA_NO_ENCONTRADA` | 400 | `EntregaNoEncontradaError` | No hay entrega en esa fecha |
+| `DIRECCION_HABITUAL_NO_ENCONTRADA` | 400 | `DireccionHabitualNoEncontradaError` | No hay dirección habitual con ese nombre |
+| `PACIENTE_SIN_CALENDARIO_ACTIVO` | 400 | `PacienteSinCalendarioActivoError` | El paciente no tiene calendario activo |
+| `ENTREGA_NO_MODIFICABLE` | 409 | `EntregaNoModificableError` | La entrega no está `PROGRAMADA` |
+| `CALENDARIO_INACTIVO` | 409 | `CalendarioInactivoError` | El calendario no está `ACTIVO` |
+| `DIRECCION_HABITUAL_DUPLICADA` | 409 | `DireccionHabitualDuplicadaError` | Ya existe una habitual con ese nombre |
+| `CALENDARIO_SOLAPADO` | 409 | `CalendarioSolapadoError` | El paciente ya tiene un calendario activo |
+| `CONTRATO_ANULADO` | 409 | `ContratoAnuladoError` | El contrato se anuló antes de la contratación (en la práctica solo viaja en `calendario.rechazado`) |
 
 ### Genéricos que este servicio produce
 
-`SOLICITUD_INVALIDA`, `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO`, `CONFLICTO_DE_DATOS` (`IntegrityError` de una restricción sin código de negocio; la violación de `uq_calendarios_paciente_activo` responde 409 `CALENDARIO_SOLAPADO` y la de `uq_direcciones_calendario_nombre`, 409 `DIRECCION_HABITUAL_DUPLICADA`, cada una con mensaje fijo), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401), `ACCESO_DENEGADO` (403), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo).
+`SOLICITUD_INVALIDA` (también un cuerpo en snake_case), `VALOR_INVALIDO`, `DATO_FUERA_DE_RANGO` (texto más largo que la columna, carácter NUL), `CONFLICTO_DE_DATOS` (`IntegrityError` de una restricción sin código de negocio; la violación de `uq_calendarios_paciente_activo` responde 409 `CALENDARIO_SOLAPADO` y la de `uq_direcciones_calendario_nombre`, 409 `DIRECCION_HABITUAL_DUPLICADA`, cada una con mensaje fijo), `SOLICITUD_DEMASIADO_GRANDE` (413), `TIPO_DE_CONTENIDO_NO_SOPORTADO` (415), `RECURSO_NO_ENCONTRADO` (404, solo path inexistente, también con barra final), `METODO_NO_PERMITIDO` (405), `NO_AUTENTICADO` (401: sin token, token inválido o vencido), `ACCESO_DENEGADO` (403: rol insuficiente, varios `rol`, paciente sin claim `paciente_id` o calendario ajeno), `SERVICIO_NO_DISPONIBLE` (503: base o conexión inalcanzable) y `ERROR_INTERNO` (500, mensaje fijo, solo un bug real: ninguna entrada del cliente produce un 500).
+
+Del catálogo común no los produce este servicio: `CONFLICTO_DE_CONCURRENCIA` (sin concurrencia optimista, §19) y `DEMASIADAS_SOLICITUDES` (429, límite de solicitudes del gateway; está en `errores_genericos.py` y en `POR_STATUS` solo para que un 429 responda con el formato común).
+
+`REGLA_DE_NEGOCIO` es el código por defecto de la clase base `CateringDomainError` (`domain/exceptions/catering_exceptions.py`). Todas las subclases lo reemplazan por el suyo, así que no llega al cliente; si llegara, no está en `STATUS_POR_CODIGO` y respondería 400.
 
 Reglas de mapeo: un `ValueError` del dominio (p. ej. dirección vacía) → `VALOR_INVALIDO` sin el texto original; un UUID inválido en ruta o query → `ID_INVALIDO`; cualquier otro campo inválido → `SOLICITUD_INVALIDA` con el nombre del campo. No se usa 422.
 
@@ -428,13 +432,13 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 
 | Revisión | Contenido |
 |---|---|
-| `126a03743ded` | Esquema inicial |
-| `7c1e2a9b4d10` | Outbox e inbox |
-| `9b3f5c2e8a71` | Planes nutricionales conocidos |
-| `c4d8e2f61a90` | Saga, corte D-1 y fechas de auditoría |
-| `d7a1f3b9c2e4` | Dirección pendiente, contratos anulados y un calendario activo por paciente |
-| `e5b2c8d1f3a7` | `outbox.fallido_en` (tope de intentos del relay); `ix_outbox_pendientes` excluye las filas apartadas |
-| `f8c3a6e2d9b1` | `outbox.correlation_id` varchar(64) nullable (H3); las filas anteriores quedan en NULL |
+| `126a03743ded_esquema_inicial_catering` | Esquema inicial: calendarios, entregas, direcciones habituales y días sin entrega |
+| `7c1e2a9b4d10_mensajeria_outbox_inbox` | `outbox` y `eventos_procesados` (inbox) |
+| `9b3f5c2e8a71_planes_nutricionales_conocidos` | `planes_nutricionales_conocidos` (plan vigente por paciente) |
+| `c4d8e2f61a90_saga_corte_y_auditoria` | `calendarios_entrega.contrato_id` con `uq_calendarios_contrato_id`, estado `DESCARTADO` en el CHECK, `fecha_creacion`/`fecha_modificacion` (D8) y `cortes_entregas` |
+| `d7a1f3b9c2e4_direccion_pendiente_y_contratos_anulados` | `entregas.direccion_pendiente`, `contratos_anulados` y `uq_calendarios_paciente_activo` |
+| `e5b2c8d1f3a7_outbox_tope_de_intentos` | `outbox.fallido_en` (tope de intentos del relay); `ix_outbox_pendientes` excluye las filas apartadas |
+| `f8c3a6e2d9b1_outbox_correlation_id` | `outbox.correlation_id` varchar(64) nullable (H3); las filas anteriores quedan en NULL |
 
 ## 15. Plan de pruebas
 
@@ -539,7 +543,7 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Sin control de concurrencia optimista | No hay versión ni `xmin`; `CONFLICTO_DE_CONCURRENCIA` está en el catálogo común pero este servicio no lo produce |
 | `PAUSADO` sin método de dominio | Solo llegaría por rehidratación |
 | Columnas heredadas `created_at` y `updated_at` | Se conservan y no se usan; las vigentes son `fecha_creacion` y `fecha_modificacion` |
-| Hallazgos pendientes del servicio | `tests/README.md` §8.2 lista los hallazgos documentados sin corregir |
+| Hallazgos pendientes del servicio | `tests/README.md` §8 lista los hallazgos documentados sin corregir |
 
 ## 20. Fuera de alcance
 

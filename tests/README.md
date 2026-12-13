@@ -4,14 +4,13 @@ Suite de pruebas del BC4 – Gestión de Catering. Aplica al caso de estudio los
 tres talleres del módulo de testing, con la misma arquitectura que
 `ms-plan-nutricional`:
 
-- **Taller de Unit Tests** → `tests/unit/` — 437 tests, sin base de datos.
-- **Taller de Integration Tests** → `tests/integration/` — 101 tests contra la API
-  y PostgreSQL reales (11 de ellos validan el propio entorno, sección 10).
-- **Taller de Contract Testing (Pact)** → `tests/contract/` — 3 interacciones
-  del consumidor simulado `app-paciente`, 1 verificación de provider y 12 tests
-  que validan el entorno (sección 11).
+- **Taller de Unit Tests** → `tests/unit/`, sin base de datos.
+- **Taller de Integration Tests** → `tests/integration/`, contra la API y PostgreSQL reales; incluye el
+  guardián del entorno (sección 10).
+- **Taller de Contract Testing (Pact)** → `tests/contract/`: interacciones del consumidor simulado
+  `app-paciente`, verificación del provider y guardián estático (sección 11).
 
-**566 tests · 80,41 % de cobertura solo con las unitarias**. La sección 7 explica cómo se mide la cobertura.
+La cobertura oficial se mide solo con las unitarias (umbral `fail_under = 80`); la sección 7 explica cómo.
 
 ---
 
@@ -19,11 +18,11 @@ tres talleres del módulo de testing, con la misma arquitectura que
 
 | Capa | Pruebas unitarias | Pruebas de integración |
 |---|---|---|
-| `domain/` | **Sí** — 151 tests, con objetos reales | Indirectamente, a través de la API |
-| `application/use_cases/` | **Sí** — 51 tests, repositorio mockeado | Indirectamente, a través de la API |
-| `infrastructure/` — consumidor, Outbox, repo en memoria, mapeo ORM | **Sí** — 103 tests, sin red ni sesión | — |
+| `domain/` | **Sí**, con objetos reales | Indirectamente, a través de la API |
+| `application/use_cases/` | **Sí**, repositorio mockeado | Indirectamente, a través de la API |
+| `infrastructure/` — consumidor, manejadores, outbox, Consul, reloj, settings, correlación, repo en memoria, mapeo ORM | **Sí**, sin red ni sesión | Outbox, inbox y DLQ con la base real |
 | `infrastructure/` — repositorio SQLAlchemy | No — requiere PostgreSQL | **Sí** — `guardar`/consultas reales, `commit`/`rollback` |
-| `presentation/` — mapper, excepciones, composición | **Sí** — 132 tests, sin HTTP ni base de datos | — |
+| `presentation/` — mapper, excepciones, seguridad, límites, correlación, composición | **Sí**, sin HTTP ni base de datos | — |
 | `presentation/` — cuerpos de endpoint | No — es la frontera HTTP | **Sí** — router, `Depends` y errores en petición real |
 
 **Cada capa se prueba con la herramienta que le corresponde.** Las reglas de
@@ -52,8 +51,7 @@ uv run pytest -k "anticipacion" -v
 ```
 
 > **Las unitarias no necesitan PostgreSQL.** Con la base apagada, `uv run pytest`
-> reporta `229 passed, 31 skipped`: las de integración y la verificación del
-> provider se omiten, no fallan.
+> omite (skip) las de integración y la verificación del provider: no fallan.
 
 La integración y la verificación del provider necesitan la BD **con el esquema
 aplicado** (lo crea Alembic, no el docker-compose):
@@ -89,29 +87,38 @@ tests/
 │   │   ├── test_value_objects.py     # DireccionEntrega, AnticipacionMinima, DiaSinEntrega, Etiqueta
 │   │   ├── test_entrega.py           # Entrega y DireccionHabitual
 │   │   ├── test_calendario_entrega.py   # Aggregate Root: HU-26/27/28/30 y ciclo de vida
+│   │   ├── test_calendario_creacion_y_saga.py   # I-C1..I-C3, crear_para_contrato, descartar
+│   │   ├── test_eventos_calendario.py   # eventos de dominio (incluida la reposición)
 │   │   └── test_catering_services.py    # ValidadorCambioCalendarioService
-│   ├── application/                  # un archivo por caso de uso + query handlers
+│   ├── application/                  # un archivo por caso de uso + test_queries.py
 │   ├── presentation/                 # solo lo que NO hace I/O
-│   │   ├── test_mappers.py
-│   │   ├── test_exception_handlers.py
+│   │   ├── test_mappers.py · test_mappers_auditoria.py
+│   │   ├── test_exception_handlers.py · test_limites.py · test_security.py
+│   │   ├── test_correlacion_middleware.py · test_documentacion.py · test_lifespan.py
 │   │   └── test_composicion_de_la_app.py
 │   └── infrastructure/
+│       ├── test_consumidor.py · test_manejadores.py · test_eventos_integracion.py
+│       ├── test_outbox_relay.py · test_registro_consul.py · test_correlacion.py
+│       ├── test_reloj.py · test_settings.py
 │       ├── test_calendario_repository_mock.py
 │       └── test_mapeo_orm.py
 ├── integration/                      # se organiza por flujo, no por capa
 │   ├── conftest.py                   # motor, transacción reversible y cliente HTTP
 │   ├── test_calendarios_api_flujo_correcto.py
 │   ├── test_calendarios_api_flujo_incorrecto.py
-│   └── test_convenciones_del_entorno.py   # guardián (sección 10.5)
+│   ├── test_errores_y_seguridad.py · test_respuestas_api.py · test_auditoria_api.py
+│   ├── test_saga_corte_y_auditoria.py · test_consumidor_inbox_dlq.py
+│   ├── test_outbox_relay.py · test_correlacion.py
+│   └── test_convenciones_del_entorno.py   # guardián (sección 10.3)
 └── contract/                         # se organiza por rol
     ├── conftest.py                   # carpeta pacts/, contrato_limpio, mock_server
     ├── consumer/
     │   ├── cliente_calendarios.py                  # cliente de "app-paciente"
-    │   └── test_app_paciente_consume_calendarios.py  # 3 interacciones
+    │   └── test_app_paciente_consume_calendarios.py
     ├── provider/
     │   ├── app_provider.py                         # app real + provider states
     │   └── test_verificar_calendarios_provider.py
-    └── test_convenciones_contrato.py               # guardián (sección 11.5)
+    └── test_convenciones_contrato.py               # guardián (sección 11.2)
 ```
 
 `tests/conftest.py` centraliza lo que se repetiría en cada unitaria:
@@ -190,49 +197,48 @@ Las variantes del mismo comportamiento se agrupan con `@pytest.mark.parametrize`
 
 ## 6. Inventario de la suite
 
-### Capa unitaria — 437 tests
+### Capa unitaria
 
-| Archivo | Tests | Qué cubre |
-|---|---|---|
-| `unit/domain/test_calendario_creacion_y_saga.py` | 27 | Creación del calendario y saga de corte/auditoría |
-| `unit/domain/test_eventos_calendario.py` | 13 | Eventos de dominio del calendario |
-| `unit/domain/test_calendario_entrega.py` | 61 | Factoría, copias defensivas, HU-26/27/28/30, orden de las guardas, ciclo de vida |
-| `unit/domain/test_value_objects.py` | 24 | Validación de dirección, regla de 2 días con sus límites, inmutabilidad |
-| `unit/domain/test_entrega.py` | 16 | Entidad `Entrega` (estado modificable, mutaciones) y `DireccionHabitual` |
-| `unit/domain/test_catering_services.py` | 10 | `puede_modificar` y `dias_restantes_para_modificar`, coherentes entre sí |
-| **Subtotal dominio** | **151** | |
-| `unit/application/` — 8 archivos | 51 | 6 casos de uso + 5 query handlers: camino feliz y **todas** las ramas de error con `guardar.assert_not_awaited()` |
-| `unit/presentation/test_exception_handlers.py` | 58 | Tabla excepción → `(status, tipo)` y red de seguridad de manejadores |
-| `unit/presentation/test_mappers.py` | 9 | `calendario_to_response`: aplanado del VO, enums a texto, campos no publicados |
-| `unit/presentation/test_composicion_de_la_app.py` | 9 | Endpoints del contrato, OpenAPI, orden de rutas, inyección por puerto, engine |
-| `unit/presentation/` — `test_security`, `test_limites`, `test_lifespan`, `test_mappers_auditoria` | 56 | Seguridad (JWT, roles), límites de entrada, ciclo de vida y mapper de auditoría |
-| **Subtotal presentación** | **132** | |
-| `unit/infrastructure/test_mapeo_orm.py` | 10 | Ida y vuelta dominio↔ORM, restricciones del esquema, `lazy="raise"` |
-| `unit/infrastructure/test_calendario_repository_mock.py` | 8 | Repositorio en memoria (almacén compartido) |
-
-### Capa de integración — 101 tests
-
-| Archivo | Tests | Qué cubre |
-|---|---|---|
-| `integration/test_calendarios_api_flujo_incorrecto.py` | 20 | 400 / 409 con su `codigo` (D2, D2.1), ausencia de escritura tras el fallo |
-| `integration/test_convenciones_del_entorno.py` | 11 | Guardián: mocks, borrados, aislamiento, naming, fechas |
-| `integration/test_calendarios_api_flujo_correcto.py` | 11 | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
-| `integration/test_errores_y_seguridad.py` | 22 | Errores del catálogo y seguridad (401/403, S3, S4) |
-| `integration/test_respuestas_api.py` | 7 | Estándar común de respuestas (200 con JSON, camelCase) |
-| `integration/test_saga_corte_y_auditoria.py` | 15 | Saga de corte y auditoría de fechas |
-| `integration/test_consumidor_inbox_dlq.py` | 6 | Consumidor, Inbox y DLQ |
-| `integration/test_auditoria_api.py` | 3 | Fechas de auditoría en `-04:00` |
-| `integration/test_outbox_relay.py` | 3 | Relay del outbox: tope de intentos, broker caído y fallo único (el broker es un exchange falso; la base, la real) |
-
-### Capa de contrato — 16 tests
-
-| Archivo | Tests |
+| Archivo | Qué cubre |
 |---|---|
-| `contract/consumer/test_app_paciente_consume_calendarios.py` | 3 |
-| `contract/provider/test_verificar_calendarios_provider.py` | 1 |
-| `contract/test_convenciones_contrato.py` | 12 |
+| `unit/domain/test_calendario_creacion_y_saga.py` | Creación del calendario (I-C1..I-C3) y saga (`crear_para_contrato`, `descartar`) |
+| `unit/domain/test_eventos_calendario.py` | Eventos de dominio del calendario, incluido el día de reposición |
+| `unit/domain/test_calendario_entrega.py` | Factoría, copias defensivas, HU-26/27/28/30, orden de las guardas, ciclo de vida |
+| `unit/domain/test_value_objects.py` | Validación de dirección, regla de 2 días con sus límites, inmutabilidad |
+| `unit/domain/test_entrega.py` | Entidad `Entrega` (estado modificable, mutaciones) y `DireccionHabitual` |
+| `unit/domain/test_catering_services.py` | `puede_modificar` y `dias_restantes_para_modificar`, coherentes entre sí |
+| `unit/application/` | 7 casos de uso (incluido el corte D-1) + query handlers: camino feliz y **todas** las ramas de error con `guardar.assert_not_awaited()` |
+| `unit/presentation/test_exception_handlers.py` | Tabla excepción → `(status, codigo)` y red de seguridad de manejadores |
+| `unit/presentation/test_mappers.py`, `test_mappers_auditoria.py` | `calendario_to_response`: aplanado del VO, enums a texto, campos no publicados, fechas en `-04:00` |
+| `unit/presentation/test_composicion_de_la_app.py` | Endpoints del contrato, OpenAPI, orden de rutas, inyección por puerto, engine, `/health` |
+| `unit/presentation/test_security.py`, `test_limites.py`, `test_lifespan.py`, `test_documentacion.py`, `test_correlacion_middleware.py` | JWT, roles y pertenencia; 413/415; procesos de fondo; `/docs` solo en desarrollo; `X-Correlation-Id` |
+| `unit/infrastructure/test_consumidor.py`, `test_manejadores.py`, `test_eventos_integracion.py` | Política M3 (`decidir`), reacciones a cada evento consumido y traducción a mensajes |
+| `unit/infrastructure/test_outbox_relay.py`, `test_registro_consul.py`, `test_correlacion.py`, `test_reloj.py`, `test_settings.py` | Relay del outbox, mantenedor del registro en Consul, contexto de correlación, reloj de La Paz y configuración |
+| `unit/infrastructure/test_mapeo_orm.py` | Ida y vuelta dominio↔ORM, restricciones del esquema, `lazy="raise"` |
+| `unit/infrastructure/test_calendario_repository_mock.py` | Repositorio en memoria (almacén compartido) |
 
-**Total: 566 tests** (449 unitarias + 101 de integración + 16 de contrato).
+### Capa de integración
+
+| Archivo | Qué cubre |
+|---|---|
+| `integration/test_calendarios_api_flujo_incorrecto.py` | 400 / 409 con su `codigo` (D2, D2.1), ausencia de escritura tras el fallo |
+| `integration/test_convenciones_del_entorno.py` | Guardián: mocks, borrados, aislamiento, naming, fechas |
+| `integration/test_calendarios_api_flujo_correcto.py` | Ciclo de vida completo, consolidado HU-29, verificación HU-28, aislamiento |
+| `integration/test_errores_y_seguridad.py` | Errores del catálogo y seguridad (401/403, S3, S4), `/health` |
+| `integration/test_respuestas_api.py` | Estándar común de respuestas (200 con JSON, camelCase) |
+| `integration/test_saga_corte_y_auditoria.py` | Saga de contratación, corte D-1 y auditoría de fechas |
+| `integration/test_consumidor_inbox_dlq.py` | Consumidor, Inbox y DLQ |
+| `integration/test_auditoria_api.py` | Fechas de auditoría en `-04:00` |
+| `integration/test_outbox_relay.py` | Relay del outbox: tope de intentos, broker caído y fallo único (el broker es un exchange falso; la base, la real) |
+| `integration/test_correlacion.py` | H3: cabecera en éxitos y errores; `correlation_id` del outbox desde petición, mensaje, job y sin contexto |
+
+### Capa de contrato
+
+| Archivo | Qué cubre |
+|---|---|
+| `contract/consumer/test_app_paciente_consume_calendarios.py` | Interacciones de `app-paciente` (sección 11.1) |
+| `contract/provider/test_verificar_calendarios_provider.py` | Verificación del provider contra el pact |
+| `contract/test_convenciones_contrato.py` | Guardián estático |
 
 ---
 
@@ -246,8 +252,7 @@ uv run pytest tests/unit --cov --cov-report=term-missing `
 # htmlcov-unit/ y coverage-unit.xml no se versionan: se regeneran con este comando
 ```
 
-No necesita PostgreSQL. Resultado: **80,97 %**.
-`domain/` y `application/` están al 100 %. Lo que queda fuera por definición son
+No necesita PostgreSQL. Lo que queda fuera por definición son
 los cuerpos de los endpoints, el SQL del repositorio, `get_db_session` y el
 `lifespan`.
 
@@ -266,11 +271,11 @@ unitaria (el repositorio SQLAlchemy y los endpoints solo se recorren ahí).
   arrastra router, repositorio, ORM y esquemas, y sus líneas de módulo cuentan como
   cubiertas. Los tests de `test_composicion_de_la_app.py` afirman ese cableado,
   pero el comportamiento del repositorio y de los endpoints solo lo prueban las de
-  integración. No presentes el 81 % como si el repositorio estuviera probado.
+  integración. No presentes la cobertura unitaria como si el repositorio estuviera probado.
 - **`concurrency = ["greenlet", "thread"]` es obligatorio** en `pyproject.toml`.
   SQLAlchemy asyncio reanuda el código tras cada `await session.execute()` dentro
   de un greenlet; sin declararlo, coverage.py deja de trazar esas líneas y el
-  repositorio aparecía al 38 % aunque la integración lo recorre entero.
+  repositorio aparece casi sin cubrir aunque la integración lo recorre entero.
 
 ### 7.4 Umbral
 
@@ -309,7 +314,7 @@ integración y `test_las_colecciones_del_agregado_prohiben_la_carga_perezosa_imp
 |---|---|---|---|
 | **Subagente** — *quién* | `.claude/agents/test-writer.md` | `.claude/agents/integration-test-writer.md` | `.claude/agents/pact-writer.md` |
 | **Skill** — *cómo* | `.claude/skills/testing-catering/` | `.claude/skills/integration-testing-catering/` | `.claude/skills/contract-testing-catering/` |
-| **Guardián** — *quién lo comprueba* | — | `test_convenciones_del_entorno.py` (11) | `test_convenciones_contrato.py` (12) |
+| **Guardián** — *quién lo comprueba* | — | `test_convenciones_del_entorno.py` | `test_convenciones_contrato.py` |
 
 Los alcances no se solapan: el `test-writer` no toca `tests/integration/`,
 `tests/contract/`; el `integration-test-writer` no toca `tests/unit/`
@@ -353,9 +358,6 @@ DELETE /calendarios/{id}                               → 200  + GET: cascada c
 Toda escritura responde 200 con el calendario tal como lo devuelve su GET, y los
 nombres JSON van en camelCase (A5): `test_respuestas_api.py` compara cada
 escritura con su GET.
-
-```
-```
 
 **Flujo incorrecto:**
 

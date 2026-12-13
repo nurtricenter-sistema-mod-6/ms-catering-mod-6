@@ -83,8 +83,8 @@ uv run pytest tests/unit --cov --cov-report=term-missing `
 # htmlcov-unit/ y coverage-unit.xml no se versionan: se regeneran con este comando
 ```
 
-`fail_under = 80`; la medición oficial es `tests/unit` completo (~81 %). Ese
-número incluye **cobertura de cableado** de infraestructura y presentación: no lo
+`fail_under = 80`; la medición oficial es `tests/unit` completo. Esa
+cifra incluye **cobertura de cableado** de infraestructura y presentación: no lo
 presentes como si el repositorio estuviera probado.
 
 ## 7. Errores frecuentes

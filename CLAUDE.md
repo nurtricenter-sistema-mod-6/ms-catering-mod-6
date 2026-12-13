@@ -126,6 +126,7 @@ en este orden: catálogo, productor, consumidores (G2).
   | Path inexistente / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
   | Sin token o token inválido | 401 | `NO_AUTENTICADO` |
   | Rol insuficiente o recurso ajeno | 403 | `ACCESO_DENEGADO` |
+  | Límite de solicitudes (lo aplica el gateway; este servicio no lo produce) | 429 | `DEMASIADAS_SOLICITUDES` |
 
   Un error de negocio usa el código propio del catálogo de `docs/DESIGN.md` §13, nunca uno de esta tabla. Un índice con nombre de negocio responde con el código de su regla.
 - **D3**: un agregado por transacción; lo que toca a otro viaja por evento.
@@ -138,7 +139,7 @@ en este orden: catálogo, productor, consumidores (G2).
 **Mensajería (M).**
 - **M1**: un único exchange topic durable `nurtricenter.events`; routing keys `<entidad>.<participio>` en snake_case; una cola `<servicio>.eventos` por servicio.
 - **M2**: DLX `nurtricenter.events.dlx` con una cola `<cola>.dlq` por consumidor; un mensaje inválido o agotado nunca se descarta.
-- **M3**: un fallo transitorio se reintenta una vez y después va a la DLQ; un payload que viola el contrato va directo a la DLQ.
+- **M3**: un fallo transitorio se reintenta una vez y después va a la DLQ; un payload que viola el contrato va directo a la DLQ, igual que uno que rechaza una regla de negocio (`CateringDomainError`): reintentarlo fallaría igual.
 - **M4**: el Outbox se escribe en la misma transacción que el agregado; un relay lo publica con publisher confirms y `message_id` es el id de la fila de outbox. El relay toma las filas con `FOR UPDATE SKIP LOCKED` (cada fila la publica una sola réplica) y aparta una fila (`fallido_en`) tras 10 intentos fallidos con el broker disponible; una caída del broker no cuenta intentos.
 - **M5**: el Inbox (`message_id`) y el efecto del manejador se guardan en una sola transacción.
 - **M6**: los manejadores son además idempotentes.
@@ -196,7 +197,7 @@ Si dos fuentes se contradicen (esta guía, `docs/DESIGN.md`, el README o el cód
 
 1. **Pará.** No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa. Si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en `INCOHERENCIAS.md`, en la raíz de este repositorio. El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
+3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio). El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. **Solo el usuario decide.** Cuando decida, se anota su decisión en la entrada y pasa a `RESUELTA`.
 

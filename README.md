@@ -50,24 +50,16 @@ El diagrama de clases y las máquinas de estado están en [`docs/DESIGN.md`](doc
 
 ## Reglas de negocio e invariantes
 
-| Regla | Implementación |
-|---|---|
-| **I-C1**: un calendario cubre **15 o 30 días** | `crear()` / `crear_para_contrato()` → `DuracionInvalidaError` |
-| **I-C2**: `fecha_fin >= fecha_inicio` y fechas entre 2000-01-01 y 2099-12-31 | `FechasInvalidasError` / `FechaFueraDelRangoAdmitidoError` (400), nunca un desborde |
-| **I-C3**: a lo sumo un calendario activo por paciente | El dominio lo comprueba (`CalendarioSolapadoError`) y el índice único parcial `uq_calendarios_paciente_activo` lo garantiza en la base |
-| **I-C4**: a lo sumo una dirección habitual principal | `registrar_direccion_habitual(..., es_principal=True)` desmarca la anterior |
-| Cualquier cambio requiere ≥ 2 días de anticipación | `AnticipacionMinima.es_valida()` → `AnticipacionInsuficienteError` |
-| Solo se modifican entregas `PROGRAMADA` | `Entrega.es_modificable` → `EntregaNoModificableError` |
-| No se modifica un calendario inactivo | `_verificar_activo()` → `CalendarioInactivoError` |
-| La fecha del cambio está dentro del período | `_verificar_rango()` → `FechaFueraDeRangoError` |
-| Nombres de dirección habitual únicos (comparación exacta) | `registrar_direccion_habitual()` → `DireccionHabitualDuplicadaError` |
-| La dirección que el paciente no definió es un estado (D6) | `DireccionEntrega.pendiente`; el GET la devuelve como `direccionPendiente` |
-| Cancelar el calendario cancela las entregas `PROGRAMADA` desde hoy + 2 días | `cancelar_calendario(fecha_solicitud)` en cascada (respeta `SIN_ENTREGA` y `ENTREGADA`); hoy y mañana se entregan igual y el corte D-1 las incluye |
-| El día de reposición se publica (D5) | `agregar_dia_reposicion()` emite `DiaReposicionAgregado` → `dia_reposicion.agregado` |
-| Un contrato anulado descarta su calendario | `descartar()`: estado `DESCARTADO`, idempotente, sin evento; si la anulación llega antes que la contratación queda en `contratos_anulados` y la contratación se rechaza con `CONTRATO_ANULADO` |
-| "Hoy" del negocio en America/La_Paz (D7) | Puerto `Reloj` (`application/reloj.py`); nunca `date.today()` en la lógica |
-| Corte D-1 de las entregas de mañana | `ConfirmarEntregasDelDiaUseCase` + job `TareaCorteEntregas` → `entregas_del_dia.confirmadas`; antes de la hora de corte recupera el corte de hoy si se perdió |
-| Fechas de auditoría (D8) | `fecha_creacion` / `fecha_modificacion` las fija `infrastructure/persistence/auditoria.py`; un cambio en una fila hija (también en su `DireccionEntrega`) mueve la fecha del calendario |
+- Un calendario cubre 15 o 30 días, con fechas entre 2000-01-01 y 2099-12-31 (I-C1, I-C2), y hay a lo sumo uno
+  activo por paciente (I-C3).
+- Todo cambio de un día (dirección, sin entrega, dirección habitual) exige **2 días de anticipación** y una
+  entrega `PROGRAMADA` de un calendario `ACTIVO`.
+- Cancelar el calendario cancela solo las entregas `PROGRAMADA` desde hoy + 2 días; hoy y mañana se entregan.
+- La dirección que el paciente no definió es un estado explícito (`direccionPendiente`, D6).
+- El «hoy» del negocio es el de La Paz (D7) y lo pone el servidor.
+
+Tabla completa de invariantes, con su código de error y dónde se hacen cumplir:
+[`docs/DESIGN.md` §6](docs/DESIGN.md#6-invariantes).
 
 ---
 
@@ -120,38 +112,12 @@ token. El gateway aplica la misma matriz de roles antes de reenviar. "Propio" si
 - Las colecciones del calendario salen ordenadas: entregas y días sin entrega por fecha, direcciones
   habituales por fecha de creación.
 
-Todo error responde `{"codigo", "mensaje"}` (`presentation/api/errores.py`). Ninguna entrada del
-cliente produce un 500.
-
-| Excepción / caso | HTTP | `codigo` |
-|---|---|---|
-| `AnticipacionInsuficienteError` | 400 | `ANTICIPACION_INSUFICIENTE` |
-| `FechaFueraDeRangoError` (fecha fuera del calendario) | 400 | `FECHA_FUERA_DE_RANGO` |
-| `DuracionInvalidaError` (I-C1) | 400 | `DURACION_INVALIDA` |
-| `FechasInvalidasError` (I-C2: fin anterior al inicio) | 400 | `FECHAS_INVALIDAS` |
-| `FechaFueraDelRangoAdmitidoError` (I-C2: fuera de 2000-01-01..2099-12-31) | 400 | `FECHA_FUERA_DEL_RANGO_ADMITIDO` |
-| `FechaInicioIlegibleError` (solo en `calendario.rechazado`) | 400 | `FECHA_INICIO_ILEGIBLE` |
-| `IdInvalidoError` (paciente o plan vacío) · UUID mal formado en la ruta o la query | 400 | `ID_INVALIDO` |
-| `CalendarioNoEncontradoError` · `EntregaNoEncontradaError` · `DireccionHabitualNoEncontradaError` (D2: un id que no existe es 400) | 400 | `CALENDARIO_NO_ENCONTRADO` · `ENTREGA_NO_ENCONTRADA` · `DIRECCION_HABITUAL_NO_ENCONTRADA` |
-| `PacienteSinCalendarioActivoError` (`GET /calendarios/paciente/{id}`) | 400 | `PACIENTE_SIN_CALENDARIO_ACTIVO` |
-| Cuerpo o parámetro inválido (el mensaje nombra el campo en camelCase) | 400 | `SOLICITUD_INVALIDA` |
-| `ValueError` de un objeto de valor (p. ej. dirección vacía) | 400 | `VALOR_INVALIDO` |
-| Valor que la base rechaza (texto más largo que la columna, carácter NUL) | 400 | `DATO_FUERA_DE_RANGO` |
-| Sin token / token inválido o vencido | 401 | `NO_AUTENTICADO` |
-| Rol insuficiente · varios `rol` · paciente sin claim `paciente_id` · calendario ajeno | 403 | `ACCESO_DENEGADO` |
-| Path inexistente (también con barra final) / método no permitido | 404 / 405 | `RECURSO_NO_ENCONTRADO` / `METODO_NO_PERMITIDO` |
-| `EntregaNoModificableError` | 409 | `ENTREGA_NO_MODIFICABLE` |
-| `CalendarioInactivoError` | 409 | `CALENDARIO_INACTIVO` |
-| `DireccionHabitualDuplicadaError` (también la violación de `uq_direcciones_calendario_nombre`) | 409 | `DIRECCION_HABITUAL_DUPLICADA` |
-| `CalendarioSolapadoError` (I-C3, también la violación de `uq_calendarios_paciente_activo`) | 409 | `CALENDARIO_SOLAPADO` |
-| Otra violación de integridad en la base | 409 | `CONFLICTO_DE_DATOS` |
-| Cuerpo mayor que 1 MiB (`MAX_TAMANO_SOLICITUD_BYTES`) / cuerpo que no es JSON | 413 / 415 | `SOLICITUD_DEMASIADO_GRANDE` / `TIPO_DE_CONTENIDO_NO_SOPORTADO` |
-| Base de datos inalcanzable | 503 | `SERVICIO_NO_DISPONIBLE` |
-| Bug real del servidor | 500 | `ERROR_INTERNO` (mensaje fijo) |
-
-Los códigos y mensajes genéricos son los del catálogo común D2.1 (resumido en `CLAUDE.md`),
-implementados en `presentation/api/errores_genericos.py`. No hay concurrencia optimista (ninguna
-columna de versión), así que `CONFLICTO_DE_CONCURRENCIA` no aplica.
+Todo error responde `{"codigo", "mensaje"}` (`presentation/api/errores.py`): 400 para reglas de negocio,
+entradas inválidas e ids que no existen (D2), 409 para conflictos de estado, 401/403 para autenticación y
+pertenencia, 413/415 para límites del cuerpo, 503 si la base no responde y 500 solo ante un bug. Ninguna entrada
+del cliente produce un 500. La tabla completa de códigos, con su excepción y su HTTP, está en
+[`docs/DESIGN.md` §13](docs/DESIGN.md#13-catálogo-de-errores); los genéricos son los del catálogo común D2.1
+(resumido en `CLAUDE.md`).
 
 ---
 
@@ -237,6 +203,7 @@ uv run pytest -q                     # suite completa: integración contra Postg
 **5. CI/CD.** El pipeline corre los tests sin secretos y, para desplegar, inyecta como secretos del repositorio
 `JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD` y `CATERING_DB_PASSWORD` (los mismos nombres del `.env`); `JWT_ISSUER` y
 `JWT_AUDIENCE` pueden ser variables comunes.
+
 ## Detalles de ejecución
 
 El `docker-compose.yml` necesita la red externa `nurtricenter_net`, que crea el compose del
