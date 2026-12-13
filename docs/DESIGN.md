@@ -486,6 +486,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y nivel de log |
 | `MAX_TAMANO_SOLICITUD_BYTES` | `1048576` | Límite de cuerpo (413) |
 | `SERVICIO_NOMBRE`, `SERVICIO_PUERTO` | `ms-catering`, `8000` | Registro en Consul |
+| `SERVICIO_DIRECCION` | vacío | Dirección que se anuncia en Consul y que usa su health check. Vacío = la IP del hostname; si no resuelve, `127.0.0.1` con un warning (R-19) |
 | `CONSUL_URL` | vacío | Vacío = no se registra |
 | `RABBITMQ_URL` | vacío | Vacío = no arrancan ni el relay ni el consumidor ni el corte D-1 |
 | `RABBITMQ_EXCHANGE`, `RABBITMQ_COLA` | `nurtricenter.events`, `ms-catering.eventos` | Topología |

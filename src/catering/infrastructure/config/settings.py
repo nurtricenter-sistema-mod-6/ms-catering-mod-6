@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     servicio_nombre: str = "ms-catering"
     servicio_puerto: int = 8000
     consul_url: str = ""
+    # R-19: dirección que se anuncia en Consul. Vacío = la IP del hostname (o 127.0.0.1 si no resuelve).
+    servicio_direccion: str = ""
 
     # Broker (RabbitMQ). Vacío = no arrancan ni el relay del outbox ni el consumidor.
     rabbitmq_url: str = ""

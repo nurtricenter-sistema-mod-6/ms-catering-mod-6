@@ -12,6 +12,19 @@ import httpx
 logger = logging.getLogger(__name__)
 
 
+def _direccion_propia(hostname: str) -> str:
+    """IP del contenedor en la red de Docker: la que el gateway y el health check alcanzan.
+
+    R-19: si el hostname no resuelve (un `.local` de macOS fuera de Docker), cae a 127.0.0.1
+    en lugar de impedir el arranque. Con `SERVICIO_DIRECCION` no se resuelve nada.
+    """
+    try:
+        return socket.gethostbyname(hostname)
+    except OSError as error:
+        logger.warning("No se pudo resolver el hostname %s (%s); se anuncia 127.0.0.1", hostname, error)
+        return "127.0.0.1"
+
+
 class RegistroConsul:
     def __init__(
         self,
@@ -20,6 +33,7 @@ class RegistroConsul:
         puerto: int,
         transport: httpx.AsyncBaseTransport | None = None,
         reintento_segundos: float = 5.0,
+        direccion: str | None = None,
     ) -> None:
         self._consul_url = consul_url.rstrip("/")
         self._nombre = nombre
@@ -27,8 +41,7 @@ class RegistroConsul:
         self._transport = transport
         self._reintento = reintento_segundos
         hostname = socket.gethostname()
-        # IP del contenedor en la red de Docker: es la que el gateway y el health check pueden alcanzar.
-        self._direccion = socket.gethostbyname(hostname)
+        self._direccion = direccion or _direccion_propia(hostname)
         self.servicio_id = f"{nombre}-{hostname}"
         self._tarea: asyncio.Task | None = None
 

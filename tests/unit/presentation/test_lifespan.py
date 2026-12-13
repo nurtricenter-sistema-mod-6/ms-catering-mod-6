@@ -70,3 +70,25 @@ async def test_lifespan_con_broker_y_consul_arranca_y_detiene_los_procesos(monke
         "TareaCorteEntregas.detener",
         "RegistroConsul.detener",
     ]
+
+
+async def test_lifespan_pasa_servicio_direccion_al_registro_de_consul(monkeypatch, llamadas):
+    # Arrange
+    monkeypatch.setattr(settings, "rabbitmq_url", "")
+    monkeypatch.setattr(settings, "consul_url", "http://consul:8500")
+    monkeypatch.setattr(settings, "servicio_direccion", "10.0.0.7", raising=False)
+    direcciones: list[str | None] = []
+    original = RegistroConsul.__init__
+
+    def _init(self, *args, **kwargs):
+        direcciones.append(kwargs.get("direccion"))
+        original(self, *args, **kwargs)
+
+    monkeypatch.setattr(RegistroConsul, "__init__", _init)
+
+    # Act
+    async with lifespan(app):
+        pass
+
+    # Assert: R-19
+    assert direcciones == ["10.0.0.7"]
