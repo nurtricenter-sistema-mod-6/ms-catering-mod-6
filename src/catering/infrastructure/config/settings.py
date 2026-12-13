@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     consul_url: str = ""
     # R-19: dirección que se anuncia en Consul. Vacío = la IP del hostname (o 127.0.0.1 si no resuelve).
     servicio_direccion: str = ""
+    # R-1: cada cuánto se comprueba que el registro siga en Consul (y se rehace si se perdió).
+    consul_reregistro_segundos: float = 10.0
 
     # Broker (RabbitMQ). Vacío = no arrancan ni el relay del outbox ni el consumidor.
     rabbitmq_url: str = ""

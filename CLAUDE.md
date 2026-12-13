@@ -155,7 +155,7 @@ en este orden: catálogo, productor, consumidores (G2).
 - El gateway aplica además su matriz de roles por ruta y método; un path o método que la matriz no declara cae en la ruta comodín solo-admin.
 
 **Descubrimiento y salud (H).**
-- **H1**: registro en Consul con el nombre que usa el gateway y check HTTP sobre `/health`.
+- **H1**: registro en Consul con el nombre que usa el gateway (cada instancia lo comprueba periódicamente y lo rehace si Consul lo perdió, R-1) y check HTTP sobre `/health`.
 - **H2**: `/health` comprueba la base y el broker; es anónimo y responde 200 o 503 con `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":"baseDeDatos","estado":...},{"nombre":"broker","estado":...}]}`, sin descripciones ni excepciones.
 - **H3** (DEBERÍA): `X-Correlation-Id` de punta a punta. Se acepta si cumple `^[A-Za-z0-9._-]{1,64}$`; si falta o no cumple se genera uno (nunca se rechaza) y vuelve en toda respuesta, también en los errores. Cada fila de outbox guarda `correlation_id` (el del contexto; sin contexto, uno nuevo) y el relay lo publica como propiedad AMQP `correlation_id` (una fila anterior sin valor sale con su `message_id`). El consumidor toma `correlation_id` del mensaje (si falta, su `message_id`) como contexto del manejador, y los eventos que emite lo heredan. Un job que escribe en el outbox abre un id nuevo por ejecución. Los logs de la petición y del mensaje lo incluyen.
 

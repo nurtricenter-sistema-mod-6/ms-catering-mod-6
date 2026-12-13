@@ -2,6 +2,10 @@
 
 Al arrancar, la instancia se anuncia con su IP y puerto, más un health check HTTP a /health.
 El api-gateway pregunta a Consul por las instancias sanas y reparte las peticiones entre ellas.
+
+R-1: Consul corre en modo -dev (en memoria) y pierde los registros al reiniciarse. Mientras la
+instancia vive, cada `reintento_segundos` comprueba que su registro siga en el agente y, si no
+está, lo vuelve a crear. No se re-registra a ciegas para no reiniciar el estado del health check.
 """
 import asyncio
 import logging
@@ -32,7 +36,7 @@ class RegistroConsul:
         nombre: str,
         puerto: int,
         transport: httpx.AsyncBaseTransport | None = None,
-        reintento_segundos: float = 5.0,
+        reintento_segundos: float = 10.0,
         direccion: str | None = None,
     ) -> None:
         self._consul_url = consul_url.rstrip("/")
@@ -44,6 +48,7 @@ class RegistroConsul:
         self._direccion = direccion or _direccion_propia(hostname)
         self.servicio_id = f"{nombre}-{hostname}"
         self._tarea: asyncio.Task | None = None
+        self._registrado = asyncio.Event()
 
     def definicion(self) -> dict:
         return {
@@ -65,33 +70,55 @@ class RegistroConsul:
         return httpx.AsyncClient(timeout=5, transport=self._transport)
 
     def iniciar(self) -> None:
-        self._tarea = asyncio.create_task(self._registrar(), name="registro-consul")
+        self._tarea = asyncio.create_task(self._mantener_registro(), name="registro-consul")
 
     async def esperar_registro(self) -> None:
+        """Espera el primer registro (la tarea sigue comprobándolo después)."""
         if self._tarea is not None:
-            await self._tarea
+            await self._registrado.wait()
 
-    async def _registrar(self) -> None:
-        # Consul puede tardar en estar listo: reintentar sin bloquear el arranque de la API.
+    async def detener(self) -> None:
+        if self._tarea is not None and not self._tarea.done():
+            self._tarea.cancel()
+            try:
+                await self._tarea
+            except asyncio.CancelledError:
+                pass
+
+    async def _esta_registrado(self, client: httpx.AsyncClient) -> bool:
+        respuesta = await client.get(f"{self._consul_url}/v1/agent/service/{self.servicio_id}")
+        if respuesta.status_code == 404:
+            return False
+        respuesta.raise_for_status()
+        return True
+
+    async def _mantener_registro(self) -> None:
+        # Consul puede tardar en estar listo o reiniciarse: se comprueba sin bloquear la API.
+        consul_disponible: bool | None = None  # para loguear solo los cambios de estado
         while True:
             try:
                 async with self._cliente() as client:
-                    respuesta = await client.put(
-                        f"{self._consul_url}/v1/agent/service/register", json=self.definicion()
-                    )
-                    respuesta.raise_for_status()
-                logger.info(
-                    "Registrado en Consul como %s (%s:%d)",
-                    self.servicio_id, self._direccion, self._puerto,
-                )
-                return
+                    if not await self._esta_registrado(client):
+                        respuesta = await client.put(
+                            f"{self._consul_url}/v1/agent/service/register", json=self.definicion()
+                        )
+                        respuesta.raise_for_status()
+                        logger.info(
+                            "%s en Consul como %s (%s:%d)",
+                            "Re-registrado" if self._registrado.is_set() else "Registrado",
+                            self.servicio_id, self._direccion, self._puerto,
+                        )
+                        self._registrado.set()
+                consul_disponible = True
             except httpx.HTTPError as error:
-                logger.warning("Consul no disponible (%s); reintento en %.0f s", error, self._reintento)
-                await asyncio.sleep(self._reintento)
+                if consul_disponible is not False:
+                    logger.warning("Consul no disponible (%s); reintento cada %.0f s", error, self._reintento)
+                consul_disponible = False
+            await asyncio.sleep(self._reintento)
 
     async def desregistrar(self) -> None:
-        if self._tarea is not None and not self._tarea.done():
-            self._tarea.cancel()
+        # Primero se detiene el mantenimiento, para que no vuelva a registrar tras la baja.
+        await self.detener()
         try:
             async with self._cliente() as client:
                 await client.put(

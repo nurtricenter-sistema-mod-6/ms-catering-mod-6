@@ -66,6 +66,7 @@ async def lifespan(app: FastAPI):
         registro = RegistroConsul(
             settings.consul_url, settings.servicio_nombre, settings.servicio_puerto,
             direccion=settings.servicio_direccion or None,
+            reintento_segundos=settings.consul_reregistro_segundos,
         )
         registro.iniciar()
     for proceso in procesos:
