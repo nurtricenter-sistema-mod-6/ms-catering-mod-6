@@ -2,7 +2,8 @@
 
 - servicio.contratado (CATERING): crea el calendario del período contratado y responde a la saga de
   ms-contratos: `calendario.creado` con `contrato_id`, o `calendario.rechazado` si no se puede
-  (DURACION_INVALIDA, FECHAS_INVALIDAS, CALENDARIO_SOLAPADO). Nunca falla en silencio.
+  (DURACION_INVALIDA, FECHAS_INVALIDAS, FECHA_FUERA_DEL_RANGO_ADMITIDO, FECHA_INICIO_ILEGIBLE,
+  CALENDARIO_SOLAPADO, CONTRATO_ANULADO). Nunca falla en silencio.
 - contrato.anulado (CATERING): descarta el calendario del contrato si llegó a crearse (idempotente).
 - contrato.cancelado (CATERING): cancela el calendario activo desde hoy + 2 días (regla de
   anticipación); hoy y mañana se entregan igual.
