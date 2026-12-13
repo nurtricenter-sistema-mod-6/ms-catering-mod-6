@@ -1,6 +1,6 @@
 ---
 name: incoherencia
-description: Registra una incoherencia entre CLAUDE.md, docs/DESIGN.md y el código de este repositorio en el INCOHERENCIAS.md global del monorepo api-integracion, creando el archivo si todavía no existe.
+description: Registra una incoherencia entre CLAUDE.md, docs/DESIGN.md y el código de este repositorio en el INCOHERENCIAS.md global del repositorio de sistema nurtricenter-sistema-mod-6, creando el archivo si todavía no existe.
 argument-hint: "[descripción breve]"
 disable-model-invocation: true
 ---
@@ -12,7 +12,7 @@ Posible incoherencia: **$ARGUMENTS**
 2. Decí cuál manda: las reglas comunes de `CLAUDE.md` sobre `docs/DESIGN.md`, y el código es la
    verdad cuando un documento lo contradice (G3): se corrige uno de los dos.
 3. Si el punto toca código ya escrito, decí qué hace el código hoy.
-4. El registro es el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio): uno solo para todos los servicios.
+4. El registro es el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-sistema-mod-6` (clonado al lado de este: `../nurtricenter-sistema-mod-6/INCOHERENCIAS.md`): uno solo para todos los servicios.
    Si no existe, crealo con la plantilla de abajo. Agregá la entrada en `## Abiertas` con el siguiente
    `INC-<n>` correlativo de todo el archivo (el primero es `INC-1`), el nombre del servicio en el título
    y estado ABIERTA.
@@ -26,8 +26,8 @@ y pasala a `## Resueltas` con estado RESUELTA.
 ```markdown
 # Incoherencias
 
-Registro global del monorepo: contradicciones entre documentos y código de cualquier servicio o del gateway.
-Solo el usuario las resuelve. Las rutas son relativas a la raíz de `api-integracion`.
+Registro global del sistema: contradicciones entre documentos y código de cualquier servicio o del gateway.
+Solo el usuario las resuelve. Las rutas son relativas a la raíz de `nurtricenter-sistema-mod-6`.
 
 <!--
 ### INC-<n> · <servicio> · <título en una línea>

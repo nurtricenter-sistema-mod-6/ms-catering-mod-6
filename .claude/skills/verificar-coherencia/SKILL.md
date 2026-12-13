@@ -1,6 +1,6 @@
 ---
 name: verificar-coherencia
-description: Audita este repositorio buscando contradicciones entre CLAUDE.md, docs/DESIGN.md y el código. Muestra las candidatas y solo registra en el INCOHERENCIAS.md global del monorepo las que el usuario confirma.
+description: Audita este repositorio buscando contradicciones entre CLAUDE.md, docs/DESIGN.md y el código. Muestra las candidatas y solo registra en el INCOHERENCIAS.md global del repositorio de sistema nurtricenter-sistema-mod-6 las que el usuario confirma.
 disable-model-invocation: true
 ---
 

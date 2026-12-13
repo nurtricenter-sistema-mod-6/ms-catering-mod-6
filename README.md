@@ -148,14 +148,14 @@ src/catering/
 
 ## Cómo levantarlo
 
-Guía autosuficiente: sirve igual en el monorepo y con este servicio como repositorio propio (Módulo 6).
+Guía autosuficiente para correr este servicio como repositorio propio (Módulo 6).
 
 **Requisitos.** Docker con Compose v2; para desarrollar, Python 3.12 y uv. La infraestructura común (Consul,
 RabbitMQ, el API Gateway y la red externa `nurtricenter_net`) la levanta el repositorio `ms-api-gateway`
-(`docker compose up -d --build` allí, o el sistema completo con `scripts/levantar.ps1`).
+(`docker compose up -d --build` allí, o el sistema completo con `scripts/levantar.ps1` del repo `nurtricenter-sistema-mod-6`).
 
 **1. Secretos (`.env`, S6).** Nada se versiona ni tiene valor por defecto: sin `.env` el compose no arranca.
-En el monorepo, `pwsh -File ms-api-gateway/scripts/generar-env.ps1` lo escribe. A mano:
+Para el sistema completo, `pwsh -File scripts/generar-env.ps1` del repo `nurtricenter-sistema-mod-6` escribe un `.env` Ãºnico con estas mismas variables. A mano:
 
 ```bash
 cp .env.example .env

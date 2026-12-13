@@ -8,8 +8,8 @@ You audit this repository for inconsistencies. You are read-only: never write, e
 anything. The parent decides what to register.
 
 ## Input
-The titles of this service's entries already in the monorepo-wide `INCOHERENCIAS.md` at the root of
-`api-integracion` (if it exists), so you do not report them again.
+The titles of this service's entries already in the system-wide `INCOHERENCIAS.md` at the root of
+`../nurtricenter-sistema-mod-6` (if it exists), so you do not report them again.
 
 ## Sources and hierarchy
 1. `CLAUDE.md` — common rules of the system (G, A, D, M, S, H, K) and this service's rules.

@@ -197,7 +197,7 @@ Si dos fuentes se contradicen (esta guía, `docs/DESIGN.md`, el README o el cód
 
 1. **Pará.** No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa. Si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global de la raíz del monorepo `api-integracion` (fuera del monorepo, el de la raíz de este repositorio). El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
+3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-sistema-mod-6` (clonado al lado de este: `../nurtricenter-sistema-mod-6/INCOHERENCIAS.md`). El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. **Solo el usuario decide.** Cuando decida, se anota su decisión en la entrada y pasa a `RESUELTA`.
 
