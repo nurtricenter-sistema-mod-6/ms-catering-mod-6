@@ -496,7 +496,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 uv sync
 docker compose up -d catering_db        # BD en el puerto 5433 del host (CATERING_DB_PORT para moverlo)
 uv run alembic upgrade head             # el esquema lo crea Alembic, no el compose
-uv run fastapi dev main.py              # API en el host, docs en /docs
+uv run fastapi dev main.py              # API en el host, docs en /docs (solo APP_ENV=development, R-10)
 ```
 
 En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del gateway.
@@ -527,6 +527,7 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 
 | Desviación | Detalle |
 |---|---|
+| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 | `Entrega.registrar_entrega()` y el campo `etiqueta` | Existen en el dominio y el ORM tiene columnas `etiqueta_*`, pero ningún flujo los usa ni el repositorio rehidrata la etiqueta |
 | Sin control de concurrencia optimista | No hay versión ni `xmin`; `CONFLICTO_DE_CONCURRENCIA` está en el catálogo común pero este servicio no lo produce |
 | `PAUSADO` sin método de dominio | Solo llegaría por rehidratación |

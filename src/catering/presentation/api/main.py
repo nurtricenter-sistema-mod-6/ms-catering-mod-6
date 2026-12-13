@@ -5,6 +5,7 @@ from datetime import time
 from fastapi import Depends, FastAPI
 
 from catering.infrastructure.config import settings
+from catering.presentation.api.documentacion import opciones_de_documentacion
 from catering.presentation.api.errores import registrar_manejadores_de_errores
 from catering.presentation.api.limites import LimitesDeSolicitud
 from catering.presentation.api.security import proteger
@@ -73,6 +74,8 @@ app = FastAPI(
     lifespan=lifespan,
     # `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
     redirect_slashes=False,
+    # R-10: /docs, /redoc y /openapi.json solo con APP_ENV=development.
+    **opciones_de_documentacion(settings.app_env),
 )
 
 # ── Exception handlers (D2: cuerpo {codigo, mensaje}) ─────────────────────────

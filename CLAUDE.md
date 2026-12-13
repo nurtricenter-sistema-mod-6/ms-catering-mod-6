@@ -30,7 +30,7 @@ uv sync                                              # instalar (grupos dev + te
 
 docker compose up -d catering_db                     # solo la BD (puerto 5433)
 uv run alembic upgrade head                          # el esquema lo crea Alembic, no el compose
-uv run fastapi dev main.py                           # API en el host → :8000, docs en /docs
+uv run fastapi dev main.py                           # API en el host → :8000, docs en /docs (solo APP_ENV=development, R-10)
 docker compose up -d                                 # stack completo (API en 8020)
 
 uv run pytest tests/unit -q                          # unitarias (no necesitan BD)

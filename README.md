@@ -186,7 +186,7 @@ repositorio ms-api-gateway (Consul, RabbitMQ y gateway). Con esa red levantada:
 
 ```bash
 docker compose up -d
-# → API en http://localhost:8020 · Swagger en http://localhost:8020/docs
+# → API en http://localhost:8020 (sin /docs: APP_ENV=docker, R-10)
 ```
 
 `depends_on` hace que la API espere a que la base esté sana y a que las migraciones terminen.
@@ -229,7 +229,7 @@ docker compose up -d catering_db
 uv sync
 uv run alembic upgrade head
 uv run fastapi dev main.py
-# → http://localhost:8000/docs
+# → http://localhost:8000/docs (solo con APP_ENV=development, el default)
 ```
 
 En este modo la app lee `.env` (ver `.env.example`); el default de `settings.py` ya apunta a
