@@ -40,3 +40,23 @@ def test_con_jwt_secret_la_configuracion_lo_toma(monkeypatch):
 
     # Assert
     assert configuracion.jwt_secret == "secreto-de-la-prueba"
+
+
+def test_sin_database_url_la_configuracion_no_carga(monkeypatch):
+    # Arrange: S6, la URL de la base lleva la contraseña y no tiene valor por defecto
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match="database_url"):
+        Settings(_env_file=None)
+
+
+def test_con_database_url_la_configuracion_la_toma(monkeypatch):
+    # Arrange
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@h:1/db")
+
+    # Act
+    configuracion = Settings(_env_file=None)
+
+    # Assert
+    assert configuracion.database_url == "postgresql+asyncpg://u:p@h:1/db"

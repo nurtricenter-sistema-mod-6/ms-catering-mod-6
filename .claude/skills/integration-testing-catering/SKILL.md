@@ -116,7 +116,7 @@ uv run pytest tests/integration/test_convenciones_del_entorno.py -v   # guardiá
 ```
 
 Puerto 5433 reservado por Windows → `$env:CATERING_DB_PORT="55433"` y
-`$env:TEST_DATABASE_URL="postgresql+asyncpg://postgres:password@localhost:55433/db_catering"`.
+`$env:TEST_DATABASE_URL="postgresql+asyncpg://postgres:<CATERING_DB_PASSWORD>@localhost:55433/db_catering"`.
 
 Conteo antes/después (debe coincidir):
 

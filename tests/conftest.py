@@ -15,6 +15,7 @@ import os
 # S6 (R-8): la configuración no trae secreto del JWT. Los tests usan uno propio, fijado antes de
 # importar `settings` (se instancia al importarse).
 os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-de-al-menos-32-bytes-de-largo")
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://postgres:pruebas@localhost:5433/db_catering")
 
 
 from datetime import date, timedelta

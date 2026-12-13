@@ -5,7 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    database_url: str = "postgresql+asyncpg://postgres:password@localhost:5433/db_catering"
+    # S6 (R-8): lleva la contraseña de la base; sin valor por defecto, sin DATABASE_URL no arranca.
+    database_url: str
     app_env: str = "development"
     log_level: str = "INFO"
 

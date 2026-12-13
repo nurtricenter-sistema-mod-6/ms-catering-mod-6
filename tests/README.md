@@ -69,7 +69,7 @@ uv run alembic upgrade head
 > ```powershell
 > $env:CATERING_DB_PORT = "55433"
 > docker compose up -d catering_db
-> $env:DATABASE_URL = "postgresql+asyncpg://postgres:password@localhost:55433/db_catering"
+> $env:DATABASE_URL = "postgresql+asyncpg://postgres:<CATERING_DB_PASSWORD>@localhost:55433/db_catering"
 > uv run alembic upgrade head
 > $env:TEST_DATABASE_URL = $env:DATABASE_URL
 > uv run pytest

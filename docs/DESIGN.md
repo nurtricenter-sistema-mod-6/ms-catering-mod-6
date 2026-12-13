@@ -486,7 +486,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `DATABASE_URL` | `postgresql+asyncpg://postgres:password@localhost:5433/db_catering` | Base de datos |
+| `DATABASE_URL` | — (obligatoria, S6: sin ella no arranca) | Base de datos: `postgresql+asyncpg://postgres:<CATERING_DB_PASSWORD>@localhost:5433/db_catering` |
 | `APP_ENV`, `LOG_LEVEL` | `development`, `INFO` | Entorno y nivel de log |
 | `MAX_TAMANO_SOLICITUD_BYTES` | `1048576` | Límite de cuerpo (413) |
 | `SERVICIO_NOMBRE`, `SERVICIO_PUERTO` | `ms-catering`, `8000` | Registro en Consul |
