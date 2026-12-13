@@ -173,8 +173,9 @@ src/catering/
 │   ├── messaging/                 # Outbox relay, consumidor (inbox, DLQ), manejadores, eventos de integración
 │   ├── discovery/                 # Registro en Consul
 │   ├── tareas/                    # Job del corte D-1
+│   ├── correlacion.py             # Contexto del X-Correlation-Id (H3) y filtro de logging
 │   └── config/                    # Settings (pydantic-settings)
-└── presentation/api/              # Routers, schemas Pydantic + mappers, errores, seguridad, límites
+└── presentation/api/              # Routers, schemas Pydantic + mappers, errores, seguridad, límites, X-Correlation-Id (H3)
 ```
 
 ---

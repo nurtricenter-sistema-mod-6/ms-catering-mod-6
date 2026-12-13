@@ -35,6 +35,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from catering.domain.exceptions import CateringDomainError
+from catering.infrastructure.correlacion import es_valido, establecer
 from catering.infrastructure.persistence.orm_models import EventoProcesadoORM
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,9 @@ class ConsumidorEventos:
     async def _al_recibir(self, mensaje: AbstractIncomingMessage) -> None:
         error: Exception | None = None
         try:
-            await self.procesar(mensaje.routing_key or "", mensaje.body, mensaje.message_id)
+            await self.procesar(
+                mensaje.routing_key or "", mensaje.body, mensaje.message_id, mensaje.correlation_id
+            )
         except Exception as fallo:  # noqa: BLE001 — la clasificación la hace `decidir`
             error = fallo
         decision = decidir(error, bool(mensaje.redelivered))
@@ -164,8 +167,26 @@ class ConsumidorEventos:
             )
             await mensaje.reject(requeue=False)
 
-    async def procesar(self, routing_key: str, cuerpo: bytes, message_id: str | None) -> bool:
-        """Aplica el evento una sola vez. Devuelve False si ya se había procesado."""
+    async def procesar(
+        self,
+        routing_key: str,
+        cuerpo: bytes,
+        message_id: str | None,
+        correlation_id: str | None = None,
+    ) -> bool:
+        """Aplica el evento una sola vez. Devuelve False si ya se había procesado.
+
+        H3: el `correlation_id` del mensaje (o, si falta o no es válido, el id efectivo del
+        mensaje) es el contexto mientras corre el manejador: los eventos que emite lo heredan.
+        """
+        # Sin message_id (otro productor no lo envía) se usa el hash del contenido.
+        id_efectivo = message_id or hashlib.sha256(routing_key.encode() + cuerpo).hexdigest()
+        # [:64]: la columna `outbox.correlation_id` es de 64 (el inbox admite 100).
+        contexto = correlation_id if es_valido(correlation_id) else id_efectivo[:64]
+        with establecer(contexto):
+            return await self._procesar(routing_key, cuerpo, id_efectivo)
+
+    async def _procesar(self, routing_key: str, cuerpo: bytes, id_mensaje: str) -> bool:
         manejador = self._manejadores.get(routing_key)
         if manejador is None:
             raise MensajeInvalidoError(f"Sin manejador para {routing_key}")
@@ -175,9 +196,6 @@ class ConsumidorEventos:
             raise MensajeInvalidoError(f"JSON inválido: {error}") from error
         if not isinstance(payload, dict):
             raise MensajeInvalidoError("El payload debe ser un objeto JSON")
-        # Sin message_id (otro productor no lo envía) se usa el hash del contenido.
-        id_mensaje = message_id or hashlib.sha256(routing_key.encode() + cuerpo).hexdigest()
-
         try:
             async with self._session_factory() as session, session.begin():
                 if await session.get(EventoProcesadoORM, id_mensaje) is not None:

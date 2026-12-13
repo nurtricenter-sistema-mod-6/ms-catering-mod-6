@@ -66,7 +66,7 @@ src/catering/
 ├── domain/          model/ (AR CalendarioEntrega + Entrega, DireccionHabitual, VOs, enums, eventos, corte), exceptions/, repositories/ (puerto ABC), services/
 ├── application/     commands/ y queries/ (dataclasses frozen), use_cases/ (una clase por caso de uso), reloj.py (puerto)
 ├── infrastructure/  persistence/ (ORM, repo SQLAlchemy, repo en memoria, auditoría), messaging/ (outbox, consumidor, manejadores), discovery/ (Consul), tareas/ (corte D-1), config/
-└── presentation/    api/routers/, api/schemas/ (Pydantic + mapper), errores.py, security.py, limites.py, main.py
+└── presentation/    api/routers/, api/schemas/ (Pydantic + mapper), errores.py, security.py, limites.py, correlacion.py (H3), main.py
 ```
 
 - **Caso de uso canónico:** `obtener_por_id` → si `None`, `CalendarioNoEncontradoError` → método de dominio → `guardar`.
@@ -157,6 +157,7 @@ en este orden: catálogo, productor, consumidores (G2).
 **Descubrimiento y salud (H).**
 - **H1**: registro en Consul con el nombre que usa el gateway y check HTTP sobre `/health`.
 - **H2**: `/health` comprueba la base y el broker; es anónimo y responde 200 o 503 con `{"estado":"DISPONIBLE"|"NO_DISPONIBLE","componentes":[{"nombre":"baseDeDatos","estado":...},{"nombre":"broker","estado":...}]}`, sin descripciones ni excepciones.
+- **H3** (DEBERÍA): `X-Correlation-Id` de punta a punta. Se acepta si cumple `^[A-Za-z0-9._-]{1,64}$`; si falta o no cumple se genera uno (nunca se rechaza) y vuelve en toda respuesta, también en los errores. Cada fila de outbox guarda `correlation_id` (el del contexto; sin contexto, uno nuevo) y el relay lo publica como propiedad AMQP `correlation_id` (una fila anterior sin valor sale con su `message_id`). El consumidor toma `correlation_id` del mensaje (si falta, su `message_id`) como contexto del manejador, y los eventos que emite lo heredan. Un job que escribe en el outbox abre un id nuevo por ejecución. Los logs de la petición y del mensaje lo incluyen.
 
 **Clean Code y tests (K).**
 - **K1**: lenguaje ubicuo del caso (Paciente, Plan, Calendario de entrega, Entrega, Dirección habitual…).

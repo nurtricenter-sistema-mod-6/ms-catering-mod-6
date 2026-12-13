@@ -5,12 +5,21 @@ from datetime import time
 from fastapi import Depends, FastAPI
 
 from catering.infrastructure.config import settings
+from catering.infrastructure.correlacion import FiltroDeCorrelacion
+from catering.presentation.api.correlacion import CorrelacionDeSolicitud
 from catering.presentation.api.documentacion import opciones_de_documentacion
 from catering.presentation.api.errores import registrar_manejadores_de_errores
 from catering.presentation.api.limites import LimitesDeSolicitud
 from catering.presentation.api.security import proteger
 
-logging.basicConfig(level=settings.log_level)
+# H3: cada línea lleva el id de correlación. El filtro va en los handlers (no en un logger):
+# así también lo reciben los registros de librerías que se propagan al raíz.
+logging.basicConfig(
+    level=settings.log_level,
+    format="%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s",
+)
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(FiltroDeCorrelacion())
 logger = logging.getLogger(__name__)
 
 
@@ -84,6 +93,8 @@ registrar_manejadores_de_errores(app)
 
 # 413 y 415 antes de llegar al endpoint (D2.1).
 app.add_middleware(LimitesDeSolicitud, max_bytes=settings.max_tamano_solicitud_bytes)
+# H3: registrado el último, es el más externo: toda respuesta lleva `X-Correlation-Id`.
+app.add_middleware(CorrelacionDeSolicitud)
 
 
 # ── Routers ────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ from catering.domain.model import (
 )
 import catering.infrastructure.persistence.auditoria  # noqa: F401  (registra el before_flush de D8)
 from catering.domain.model.corte import EntregasDelDiaConfirmadas
+from catering.infrastructure import correlacion
 from catering.domain.model.eventos import CalendarioRechazado
 from catering.domain.repositories import CalendarioEntregaRepository
 from catering.infrastructure.messaging.eventos_integracion import (
@@ -158,6 +159,7 @@ class CalendarioEntregaRepositoryImpl(CalendarioEntregaRepository):
                 routing_key=mensaje.routing_key,
                 payload=mensaje.payload,
                 ocurrido_en=mensaje.ocurrido_en,
+                correlation_id=correlacion.actual() or correlacion.nuevo(),  # H3
             )
         )
 

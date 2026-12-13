@@ -68,6 +68,7 @@ class _MensajeFalso:
     routing_key = "contrato.cancelado"
     body = b"{}"
     message_id = "m1"
+    correlation_id = "corr-1"
 
     def __init__(self, redelivered: bool = False) -> None:
         self.redelivered = redelivered
@@ -86,7 +87,7 @@ class _MensajeFalso:
 async def _recibir(monkeypatch, efecto, redelivered: bool = False) -> str:
     consumidor = _consumidor()
 
-    async def _procesar(routing_key, cuerpo, message_id):
+    async def _procesar(routing_key, cuerpo, message_id, correlation_id=None):
         if efecto is not None:
             raise efecto
         return True
@@ -261,3 +262,21 @@ async def test_declarar_topologia_usa_la_dlx_configurada_en_el_constructor():
     # Assert
     assert "otra.dlx" in canal.exchanges
     assert canal.colas["cola"][1]["x-dead-letter-exchange"] == "otra.dlx"
+
+
+async def test_al_recibir_pasa_el_correlation_id_del_mensaje_a_procesar(monkeypatch):
+    # Arrange
+    consumidor = _consumidor()
+    recibido: list[str | None] = []
+
+    async def _procesar(routing_key, cuerpo, message_id, correlation_id=None):
+        recibido.append(correlation_id)
+        return True
+
+    monkeypatch.setattr(consumidor, "procesar", _procesar)
+
+    # Act
+    await consumidor._al_recibir(_MensajeFalso())
+
+    # Assert
+    assert recibido == ["corr-1"]

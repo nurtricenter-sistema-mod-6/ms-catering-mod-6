@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from catering.application.reloj import Reloj
 from catering.application.use_cases.confirmar_entregas_del_dia import ConfirmarEntregasDelDiaUseCase
+from catering.infrastructure.correlacion import establecer, nuevo
 from catering.infrastructure.persistence.calendario_repository_impl import (
     CalendarioEntregaRepositoryImpl,
 )
@@ -59,6 +60,11 @@ class TareaCorteEntregas:
 
     async def ejecutar_una_vez(self) -> bool:
         """Confirma el corte de mañana si corresponde. Devuelve True si lo registró esta vuelta."""
+        # H3: cada ejecución del job es una operación propia con su id de correlación.
+        with establecer(nuevo()):
+            return await self._ejecutar()
+
+    async def _ejecutar(self) -> bool:
         try:
             async with self._session_factory() as session, session.begin():
                 caso_de_uso = ConfirmarEntregasDelDiaUseCase(

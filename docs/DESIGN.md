@@ -244,6 +244,7 @@ Los manejadores están en `infrastructure/messaging/manejadores.py` (`REACCIONES
 - **M7**: el consumidor lee camelCase y snake_case con `campo(payload, "pacienteId", "paciente_id")`.
 - **Réplicas locales**: `planes_nutricionales_conocidos` (plan vigente por paciente, porque contratos exige el plan antes de contratar catering) y `contratos_anulados`.
 - No hay llamadas HTTP a otros servicios en tiempo de ejecución (A4).
+- **Correlación (H3)**: el consumidor toma la propiedad AMQP `correlation_id` del mensaje (si falta o no cumple `^[A-Za-z0-9._-]{1,64}$`, el `message_id` efectivo) como contexto del manejador; los eventos que este escribe en el outbox lo heredan (§21).
 
 ## 10. Diseño CQRS
 
@@ -293,6 +294,7 @@ Notas:
 - Respuestas: `CalendarioResponse` incluye `contratoId`, `totalDias`, `planNutricionalId`, `entregas[]` (con `direccionPendiente`, `tieneEtiqueta`), `direccionesHabituales[]`, `fechaCreacion` y `fechaModificacion` (UTC-4, `-04:00`).
 - `redirect_slashes=False`: `/calendarios/` responde 404 JSON y no una redirección 307.
 - Límites antes del endpoint (`limites.py`): cuerpo de más de **1 MiB** (`MAX_TAMANO_SOLICITUD_BYTES = 1048576`) → 413; cuerpo que no es `application/json` ni `+json` → 415.
+- **`X-Correlation-Id` (H3, `presentation/api/correlacion.py`)**: middleware ASGI más externo (se registra el último). Acepta la cabecera si cumple `^[A-Za-z0-9._-]{1,64}$`; si falta o no cumple genera `uuid4().hex` (nunca rechaza). El id es el contexto de la petición (`infrastructure/correlacion.py`) y vuelve en **toda** respuesta, incluidos 401/403/404/413/415. Un 500 no controlado lo respondería `ServerErrorMiddleware`, por fuera del middleware: por eso el middleware envía él mismo el 500 genérico `ERROR_INTERNO` con la cabecera y vuelve a lanzar la excepción para que el manejador residual la registre.
 
 ### `/health` (H2)
 
@@ -413,7 +415,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `planes_nutricionales_conocidos` | `paciente_id` | Réplica del plan vigente por paciente |
 | `cortes_entregas` | `fecha_entrega` | Corte D-1 ya confirmado; la PK hace idempotente el corte |
 | `contratos_anulados` | `contrato_id` | Anulaciones que llegaron antes que su contratación |
-| `outbox` | `id` | Eventos por publicar: `tipo`, `routing_key`, `payload` JSONB, `ocurrido_en`, `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`; índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
+| `outbox` | `id` | Eventos por publicar: `tipo`, `routing_key`, `payload` JSONB, `ocurrido_en`, `publicado_en`, `intentos`, `ultimo_error`, `fallido_en`, `correlation_id` (varchar 64, nullable; H3); índice parcial `ix_outbox_pendientes` sobre `ocurrido_en` donde `publicado_en IS NULL AND fallido_en IS NULL` |
 | `eventos_procesados` | `message_id` | Inbox (M5) |
 
 **Agregado completo.** Las colecciones de `CalendarioEntregaORM` son `lazy="raise"`; toda lectura pasa por `_EAGER` (`selectinload`) y nunca se usa `session.get()` para el agregado. Las colecciones se leen con orden explícito (`fecha`, `(fecha_creacion, id)`).
@@ -432,6 +434,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | `c4d8e2f61a90` | Saga, corte D-1 y fechas de auditoría |
 | `d7a1f3b9c2e4` | Dirección pendiente, contratos anulados y un calendario activo por paciente |
 | `e5b2c8d1f3a7` | `outbox.fallido_en` (tope de intentos del relay); `ix_outbox_pendientes` excluye las filas apartadas |
+| `f8c3a6e2d9b1` | `outbox.correlation_id` varchar(64) nullable (H3); las filas anteriores quedan en NULL |
 
 ## 15. Plan de pruebas
 
@@ -445,7 +448,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 - **Convenciones**: AAA, nombres en español, `asyncio_mode = "auto"`, dobles con `AsyncMock(spec=Puerto)`, fechas fijas. En `tests/unit/` no se doblan `AsyncSession` ni resultados de SQLAlchemy ni se levanta un cliente HTTP.
 - **Integración**: cero mocks, aislamiento por transacción reversible (`create_savepoint`), sin `TRUNCATE`/`DELETE`/`DROP`; `test_convenciones_del_entorno.py` es el guardián.
 - **Contratos**: el único pact vigente es `pacts/app-paciente-ms-catering.json` (consumer `app-paciente`, provider `ms-catering`, con autenticación activada).
-- Tests destacados: `tests/integration/test_saga_corte_y_auditoria.py` (saga, corte D-1, auditoría), `test_consumidor_inbox_dlq.py` (inbox y DLQ), `test_errores_y_seguridad.py` (401/403/413/415/400), `test_respuestas_api.py` (camelCase y 200 con cuerpo).
+- Tests destacados: `tests/integration/test_saga_corte_y_auditoria.py` (saga, corte D-1, auditoría), `test_consumidor_inbox_dlq.py` (inbox y DLQ), `test_errores_y_seguridad.py` (401/403/413/415/400), `test_respuestas_api.py` (camelCase y 200 con cuerpo), `test_correlacion.py` (H3: cabecera en éxitos y errores, outbox desde petición, mensaje, job y sin contexto).
 - E2E del sistema y colección Postman `NUR-TRICENTER-Defensa`: viven en el repositorio ms-api-gateway.
 
 ## 16. Trazabilidad
@@ -467,6 +470,7 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 | Errores y respuestas (A5, D2, D2.1) | `errores.py`, `errores_genericos.py`, `limites.py`, `schemas.py` | `tests/unit/presentation/test_exception_handlers.py`, `test_limites.py`, `tests/integration/test_respuestas_api.py` |
 | M2–M3 DLX, DLQ y reintento | `consumidor.py` (`decidir`) | `tests/unit/infrastructure/test_consumidor.py`, `tests/integration/test_consumidor_inbox_dlq.py` |
 | M4 outbox | `calendario_repository_impl.py`, `outbox_relay.py` | `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_saga_corte_y_auditoria.py`, `tests/integration/test_outbox_relay.py` (tope de intentos, broker caído y fallo único, con un exchange falso) |
+| H3 `X-Correlation-Id` | `infrastructure/correlacion.py`, `presentation/api/correlacion.py`, `main.py`, `calendario_repository_impl.py`, `outbox_relay.py`, `consumidor.py`, `corte_entregas.py` | `tests/unit/infrastructure/test_correlacion.py`, `tests/unit/presentation/test_correlacion_middleware.py`, `tests/unit/infrastructure/test_outbox_relay.py`, `tests/integration/test_correlacion.py`, `tests/integration/test_outbox_relay.py` |
 | M5 inbox | `consumidor.py`, `EventoProcesadoORM` | `tests/integration/test_consumidor_inbox_dlq.py` |
 | H1 Consul | `infrastructure/discovery/consul.py` | `tests/unit/infrastructure/test_registro_consul.py` |
 | H2 `/health` | `routers/health.py` | `tests/integration/test_errores_y_seguridad.py`, `tests/unit/presentation/test_composicion_de_la_app.py` |
@@ -515,6 +519,7 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | HTTP en camelCase y eventos en snake_case | M7: cada productor conserva su estilo; los consumidores toleran ambos |
 | Commit antes de responder (`scope="function"`) | Un fallo de la base nunca llega al cliente como 200 |
 | 413/415 en un middleware ASGI propio (`LimitesDeSolicitud`) | Corta con `Content-Length` sin leer el cuerpo y cuenta bytes si llega por partes |
+| `X-Correlation-Id` en un `ContextVar` y middleware ASGI propio (H3) | Cada petición, mensaje y ejecución del job corre en su propia tarea; el repositorio y el filtro de logging lo leen sin pasarlo por Application |
 | Corte D-1 con recuperación del día de hoy  | Si el servicio estuvo caído desde la hora de corte hasta medianoche, el corte de hoy se publica tarde |
 | Un fallo del inbox distinto del choque de la PK es transitorio | Otra restricción (p. ej. un calendario activo por paciente) se reintenta una vez y luego va a la DLQ |
 | Duración de contrato solo como entero JSON | `int()` aceptaría `"15"`, `15.7` y `True` |
@@ -522,12 +527,12 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Calendario cerrado no se descarta con `contrato.anulado` | El mensaje es válido y no debe ir a la DLQ (M6) |
 | Dirección «Por definir» como estado explícito | D6: no se inventa un dato; producción y logística deciden qué hacer con una pendiente |
 | Sin HTTP síncrono entre servicios (A4) | No hay puerto hacia ms-pacientes; los datos de otros servicios llegan por eventos |
+| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 
 ## 19. Desviaciones conocidas
 
 | Desviación | Detalle |
 |---|---|
-| `/docs`, `/redoc` y `/openapi.json` solo con `APP_ENV=development` (R-10, `presentation/api/documentacion.py`) | Son anónimos: en Docker (`APP_ENV=docker`) el puerto directo no expone el contrato sin token; `app.openapi()` sigue disponible para los tests |
 | `Entrega.registrar_entrega()` y el campo `etiqueta` | Existen en el dominio y el ORM tiene columnas `etiqueta_*`, pero ningún flujo los usa ni el repositorio rehidrata la etiqueta |
 | Sin control de concurrencia optimista | No hay versión ni `xmin`; `CONFLICTO_DE_CONCURRENCIA` está en el catálogo común pero este servicio no lo produce |
 | `PAUSADO` sin método de dominio | Solo llegaría por rehidratación |
@@ -550,11 +555,12 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Cola | `ms-catering.eventos`, durable, enlazada con una routing key por manejador de `REACCIONES` |
 | DLX y DLQ (M2) | Exchange direct durable `nurtricenter.events.dlx` y cola `ms-catering.eventos.dlq` enlazada con la routing key `ms-catering.eventos`. La cola principal lleva `x-dead-letter-exchange` y `x-dead-letter-routing-key` |
 | Reintento y DLQ (M3) | `decidir()`: contrato incumplido (`MensajeInvalidoError`: sin manejador, JSON inválido, payload no objeto, `KeyError`/`TypeError`/`ValueError` en el manejador) o regla de negocio (`CateringDomainError`) → **directo a la DLQ**; fallo transitorio → un reintento (`nack(requeue=True)` tras 1 s) y, si ya venía `redelivered`, a la DLQ. `prefetch_count=10`; `connect_robust` reconecta solo |
-| Outbox (M4) | La fila de `outbox` se escribe en la **misma sesión y transacción** que el agregado (`guardar`, `registrar_rechazo`, `registrar_corte`). `OutboxRelay` lee lotes de 50 con `FOR UPDATE SKIP LOCKED` (varias réplicas), publica con publisher confirms (timeout 5 s), `message_id` = id de la fila de outbox, mensaje persistente. Si el broker no responde al abrir el exchange, corta la vuelta sin contar intentos. Si falla la publicación de una fila con el broker disponible, sube `intentos`, guarda `ultimo_error` y corta la vuelta para conservar el orden; al llegar a `TOPE_INTENTOS` (10) marca `fallido_en`, lo registra como error, reabre el exchange y sigue con la siguiente fila |
+| Outbox (M4) | La fila de `outbox` se escribe en la **misma sesión y transacción** que el agregado (`guardar`, `registrar_rechazo`, `registrar_corte`). `OutboxRelay` lee lotes de 50 con `FOR UPDATE SKIP LOCKED` (varias réplicas), publica con publisher confirms (timeout 5 s), `message_id` = id de la fila de outbox, mensaje persistente. Si el broker no responde al abrir el exchange, corta la vuelta sin contar intentos. Si falla la publicación de una fila con el broker disponible, sube `intentos`, guarda `ultimo_error` y corta la vuelta para conservar el orden; al llegar a `TOPE_INTENTOS` (10) marca `fallido_en`, lo registra como error, reabre el exchange y sigue con la siguiente fila. **H3**: cada fila guarda `correlation_id` (el del contexto: petición, mensaje consumido o ejecución del job; sin contexto, uno nuevo) y el relay lo publica como propiedad AMQP `correlation_id`; una fila anterior sin valor sale con su id (= `message_id`) |
 | Inbox (M5) | `eventos_procesados` (`message_id`, `routing_key`): efecto e inbox en **una sola transacción**. Sin `message_id` se usa el hash SHA-256 de la routing key y el cuerpo. Solo el choque con la restricción `eventos_procesados_pkey` es «ya procesado»; otra `IntegrityError` es transitoria |
 | JWT (S2, S6) | HS256 con `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` de las mismas variables que el resto; `sub`, `exp`, `iss`, `aud` obligatorios; autenticación activada por defecto |
 | Consul (H1) | `RegistroConsul` se anuncia como `ms-catering` (ID `ms-catering-<hostname>`) con la IP del contenedor, tags `nurtricenter`, `python`, `fastapi` y un check HTTP a `/health` cada 5 s (timeout 3 s; R-12, deregistro tras 1 min crítico). Reintenta cada 5 s sin bloquear el arranque. Solo si `CONSUL_URL` está definida |
 | Salud (H2) | `/health` comprueba la base y, si hay `RABBITMQ_URL`, el broker (§11) |
 | Reloj (D7) | Puerto `Reloj`, `ZONA_NEGOCIO = America/La_Paz`; el «hoy» de la anticipación y del corte D-1 sale de él |
+| Correlación (H3) | Petición: middleware `CorrelacionDeSolicitud` (§11). Mensaje: el consumidor fija `correlation_id` (o el `message_id` efectivo, truncado a 64) mientras corren inbox, efecto y outbox. Job del corte D-1: un id nuevo por ejecución. Logs: `logging.basicConfig` con el formato `%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s` y `FiltroDeCorrelacion` en los handlers del logger raíz (`-` sin contexto) |
 | Procesos de fondo | `lifespan` (`presentation/api/main.py`) arranca, solo con `RABBITMQ_URL`, `OutboxRelay`, `ConsumidorEventos` y `TareaCorteEntregas`, y los detiene al cerrar |
 | Gateway (S1, S4) | Única entrada pública; emite el claim `paciente_id` del token que este servicio usa para la pertenencia |
