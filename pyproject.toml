@@ -19,6 +19,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "alembic>=1.13",
+    "ruff>=0.17.7",
 ]
 # Grupo propio para las pruebas: la imagen Docker lo excluye con
 # `--no-group test` (pact-python trae binarios nativos que no hacen falta en runtime).
@@ -98,3 +99,25 @@ exclude_lines = [
 
 [tool.coverage.html]
 directory = "htmlcov"
+
+# ---------------------------------------------------------------------------
+# Linter y formateador (Actividad 1)
+# ---------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"          # el mínimo de requires-python
+# Layout src/: `catering` cuenta como paquete propio al ordenar imports (I001).
+src = ["src", "tests"]
+# Ruff también formatea los bloques de código de los .md: la regla de tabs es para el código.
+extend-exclude = ["*.md"]
+
+[tool.ruff.format]
+indent-style = "tab"              # PEP 8 pide espacios: aquí manda la actividad
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+    "W191", "E111", "E114", "E117",   # chocan con indent-style = "tab"
+    "E501",                           # el formateador ya corta las líneas; comentarios y strings largos no se tocan
+]

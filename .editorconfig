@@ -1,0 +1,16 @@
+root = true
+
+[*]
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+
+# Código Python: tabs (lo exige ruff format, ver [tool.ruff.format] en pyproject.toml)
+[*.py]
+indent_style = tab
+tab_width = 4
+
+# YAML no admite tabs; JSON y TOML siguen la misma convención
+[*.{json,yml,yaml,toml}]
+indent_style = space
+indent_size = 2
