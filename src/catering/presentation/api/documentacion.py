@@ -9,7 +9,7 @@ ENTORNO_DE_DESARROLLO = "development"
 
 
 def opciones_de_documentacion(app_env: str) -> dict[str, None]:
-    """Argumentos de `FastAPI(...)` que apagan la documentación fuera de desarrollo."""
-    if app_env == ENTORNO_DE_DESARROLLO:
-        return {}
-    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+	"""Argumentos de `FastAPI(...)` que apagan la documentación fuera de desarrollo."""
+	if app_env == ENTORNO_DE_DESARROLLO:
+		return {}
+	return {"docs_url": None, "redoc_url": None, "openapi_url": None}

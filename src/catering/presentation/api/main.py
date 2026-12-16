@@ -15,78 +15,80 @@ from catering.presentation.api.security import proteger
 # H3: cada línea lleva el id de correlación. El filtro va en los handlers (no en un logger):
 # así también lo reciben los registros de librerías que se propagan al raíz.
 logging.basicConfig(
-    level=settings.log_level,
-    format="%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s",
+	level=settings.log_level,
+	format="%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s",
 )
 for _handler in logging.getLogger().handlers:
-    _handler.addFilter(FiltroDeCorrelacion())
+	_handler.addFilter(FiltroDeCorrelacion())
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("ms-catering iniciando (env=%s)", settings.app_env)
-    # Import diferido: la app (y sus tests) se construyen sin tocar broker ni Consul.
-    from catering.infrastructure.persistence.database import AsyncSessionFactory
+	logger.info("ms-catering iniciando (env=%s)", settings.app_env)
+	# Import diferido: la app (y sus tests) se construyen sin tocar broker ni Consul.
+	from catering.infrastructure.persistence.database import AsyncSessionFactory
 
-    procesos = []
-    registro = None
-    if settings.rabbitmq_url:
-        from catering.infrastructure.messaging.consumidor import ConsumidorEventos
-        from catering.infrastructure.messaging.manejadores import MANEJADORES
-        from catering.infrastructure.messaging.outbox_relay import OutboxRelay
-        from catering.infrastructure.reloj import RelojSistema
-        from catering.infrastructure.tareas.corte_entregas import TareaCorteEntregas
+	procesos = []
+	registro = None
+	if settings.rabbitmq_url:
+		from catering.infrastructure.messaging.consumidor import ConsumidorEventos
+		from catering.infrastructure.messaging.manejadores import MANEJADORES
+		from catering.infrastructure.messaging.outbox_relay import OutboxRelay
+		from catering.infrastructure.reloj import RelojSistema
+		from catering.infrastructure.tareas.corte_entregas import TareaCorteEntregas
 
-        procesos = [
-            OutboxRelay(
-                AsyncSessionFactory,
-                settings.rabbitmq_url,
-                settings.rabbitmq_exchange,
-                settings.outbox_intervalo_segundos,
-            ),
-            ConsumidorEventos(
-                AsyncSessionFactory,
-                settings.rabbitmq_url,
-                settings.rabbitmq_exchange,
-                settings.rabbitmq_cola,
-                MANEJADORES,
-            ),
-            # Corte D-1 en la víspera, desde la hora de corte de La Paz.
-            TareaCorteEntregas(
-                AsyncSessionFactory,
-                RelojSistema(),
-                time.fromisoformat(settings.corte_hora),
-                settings.corte_intervalo_segundos,
-            ),
-        ]
-    if settings.consul_url:
-        from catering.infrastructure.discovery.consul import RegistroConsul
+		procesos = [
+			OutboxRelay(
+				AsyncSessionFactory,
+				settings.rabbitmq_url,
+				settings.rabbitmq_exchange,
+				settings.outbox_intervalo_segundos,
+			),
+			ConsumidorEventos(
+				AsyncSessionFactory,
+				settings.rabbitmq_url,
+				settings.rabbitmq_exchange,
+				settings.rabbitmq_cola,
+				MANEJADORES,
+			),
+			# Corte D-1 en la víspera, desde la hora de corte de La Paz.
+			TareaCorteEntregas(
+				AsyncSessionFactory,
+				RelojSistema(),
+				time.fromisoformat(settings.corte_hora),
+				settings.corte_intervalo_segundos,
+			),
+		]
+	if settings.consul_url:
+		from catering.infrastructure.discovery.consul import RegistroConsul
 
-        registro = RegistroConsul(
-            settings.consul_url, settings.servicio_nombre, settings.servicio_puerto,
-            direccion=settings.servicio_direccion or None,
-            reintento_segundos=settings.consul_reregistro_segundos,
-        )
-        registro.iniciar()
-    for proceso in procesos:
-        proceso.iniciar()
-    yield
-    for proceso in procesos:
-        await proceso.detener()
-    if registro is not None:
-        await registro.desregistrar()
-    logger.info("ms-catering detenido")
+		registro = RegistroConsul(
+			settings.consul_url,
+			settings.servicio_nombre,
+			settings.servicio_puerto,
+			direccion=settings.servicio_direccion or None,
+			reintento_segundos=settings.consul_reregistro_segundos,
+		)
+		registro.iniciar()
+	for proceso in procesos:
+		proceso.iniciar()
+	yield
+	for proceso in procesos:
+		await proceso.detener()
+	if registro is not None:
+		await registro.desregistrar()
+	logger.info("ms-catering detenido")
 
 
 app = FastAPI(
-    title="ms-catering — NUR-TRICENTER",
-    version="0.2.0",
-    lifespan=lifespan,
-    # `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
-    redirect_slashes=False,
-    # R-10: /docs, /redoc y /openapi.json solo con APP_ENV=development.
-    **opciones_de_documentacion(settings.app_env),
+	title="ms-catering — NUR-TRICENTER",
+	version="0.2.0",
+	lifespan=lifespan,
+	# `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
+	redirect_slashes=False,
+	# R-10: /docs, /redoc y /openapi.json solo con APP_ENV=development.
+	**opciones_de_documentacion(settings.app_env),
 )
 
 # ── Exception handlers (D2: cuerpo {codigo, mensaje}) ─────────────────────────
@@ -108,8 +110,12 @@ from catering.presentation.api.routers.health import router as health_router  # 
 # crear y cancelar calendarios son de admin (ver dependencias por endpoint en el router).
 app.include_router(health_router)
 app.include_router(
-    calendarios_router,
-    dependencies=[
-        Depends(proteger(lectura=("admin", "paciente", "nutricionista"), escritura=("admin", "paciente")))
-    ],
+	calendarios_router,
+	dependencies=[
+		Depends(
+			proteger(
+				lectura=("admin", "paciente", "nutricionista"), escritura=("admin", "paciente")
+			)
+		)
+	],
 )

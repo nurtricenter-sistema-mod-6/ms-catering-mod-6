@@ -12,6 +12,7 @@ lanzar: `ServerErrorMiddleware` registra el error con su manejador y, como la re
 empezó, no envía otra. Ese registro ocurre ya fuera del contexto; para no perder la traza, aquí
 se deja antes una línea con el id, el método y la ruta.
 """
+
 import logging
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -26,38 +27,45 @@ _CABECERA_BYTES = CABECERA.lower().encode("latin-1")
 
 
 def _leer_cabecera(scope: Scope) -> str | None:
-    for clave, valor in scope.get("headers", ()):
-        if clave.lower() == _CABECERA_BYTES:
-            return valor.decode("latin-1")
-    return None
+	for clave, valor in scope.get("headers", ()):
+		if clave.lower() == _CABECERA_BYTES:
+			return valor.decode("latin-1")
+	return None
 
 
 class CorrelacionDeSolicitud:
-    def __init__(self, app: ASGIApp) -> None:
-        self._app = app
+	def __init__(self, app: ASGIApp) -> None:
+		self._app = app
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self._app(scope, receive, send)
-            return
+	async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+		if scope["type"] != "http":
+			await self._app(scope, receive, send)
+			return
 
-        correlation_id = valido_o_nuevo(_leer_cabecera(scope))
-        iniciada = False
+		correlation_id = valido_o_nuevo(_leer_cabecera(scope))
+		iniciada = False
 
-        async def enviar(mensaje: Message) -> None:
-            nonlocal iniciada
-            if mensaje["type"] == "http.response.start":
-                iniciada = True
-                cabeceras = [(k, v) for k, v in mensaje.get("headers", []) if k.lower() != _CABECERA_BYTES]
-                cabeceras.append((_CABECERA_BYTES, correlation_id.encode("latin-1")))
-                mensaje = {**mensaje, "headers": cabeceras}
-            await send(mensaje)
+		async def enviar(mensaje: Message) -> None:
+			nonlocal iniciada
+			if mensaje["type"] == "http.response.start":
+				iniciada = True
+				cabeceras = [
+					(k, v) for k, v in mensaje.get("headers", []) if k.lower() != _CABECERA_BYTES
+				]
+				cabeceras.append((_CABECERA_BYTES, correlation_id.encode("latin-1")))
+				mensaje = {**mensaje, "headers": cabeceras}
+			await send(mensaje)
 
-        with establecer(correlation_id):
-            try:
-                await self._app(scope, receive, enviar)
-            except Exception as error:
-                logger.error("Excepción no controlada en %s %s: %r", scope.get("method"), scope.get("path"), error)
-                if not iniciada:
-                    await respuesta_generica(genericos.ERROR_INTERNO)(scope, receive, enviar)
-                raise
+		with establecer(correlation_id):
+			try:
+				await self._app(scope, receive, enviar)
+			except Exception as error:
+				logger.error(
+					"Excepción no controlada en %s %s: %r",
+					scope.get("method"),
+					scope.get("path"),
+					error,
+				)
+				if not iniciada:
+					await respuesta_generica(genericos.ERROR_INTERNO)(scope, receive, enviar)
+				raise

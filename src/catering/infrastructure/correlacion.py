@@ -4,6 +4,7 @@ Lo fijan el middleware HTTP, el consumidor de eventos y el job del corte; lo lee
 (columna `outbox.correlation_id`) y el filtro de logging. Es un `ContextVar`: cada petición y
 cada mensaje corren en su propia tarea y no se pisan.
 """
+
 import logging
 import re
 import uuid
@@ -18,34 +19,34 @@ _actual: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 
 
 def es_valido(valor: str | None) -> bool:
-    return valor is not None and _PATRON.fullmatch(valor) is not None
+	return valor is not None and _PATRON.fullmatch(valor) is not None
 
 
 def nuevo() -> str:
-    return uuid.uuid4().hex
+	return uuid.uuid4().hex
 
 
 def valido_o_nuevo(valor: str | None) -> str:
-    return valor if es_valido(valor) else nuevo()
+	return valor if es_valido(valor) else nuevo()
 
 
 def actual() -> str | None:
-    return _actual.get()
+	return _actual.get()
 
 
 @contextmanager
 def establecer(correlation_id: str) -> Iterator[str]:
-    """Fija el id mientras dura el bloque y restaura el anterior al salir."""
-    token = _actual.set(correlation_id)
-    try:
-        yield correlation_id
-    finally:
-        _actual.reset(token)
+	"""Fija el id mientras dura el bloque y restaura el anterior al salir."""
+	token = _actual.set(correlation_id)
+	try:
+		yield correlation_id
+	finally:
+		_actual.reset(token)
 
 
 class FiltroDeCorrelacion(logging.Filter):
-    """Agrega `correlation_id` a cada registro (`-` si no hay contexto). Va en el handler."""
+	"""Agrega `correlation_id` a cada registro (`-` si no hay contexto). Va en el handler."""
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        record.correlation_id = actual() or "-"
-        return True
+	def filter(self, record: logging.LogRecord) -> bool:
+		record.correlation_id = actual() or "-"
+		return True
