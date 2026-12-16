@@ -264,6 +264,29 @@ uv run alembic history                                       # ver historial
 
 ---
 
+## Calidad de código
+
+**Extensiones recomendadas** (VS Code las sugiere al abrir el repositorio, `.vscode/extensions.json`):
+SonarQube for IDE (`sonarsource.sonarlint-vscode`), Python (`ms-python.python`), Ruff
+(`charliermarsh.ruff`) y EditorConfig (`editorconfig.editorconfig`). El editor formatea al guardar
+con ruff. En PyCharm se instala el plugin *SonarQube for IDE* desde el marketplace.
+
+**Regla de tabs:** el código Python se indenta con tabs, no con espacios. La fija ruff
+(`[tool.ruff.format] indent-style = "tab"` en `pyproject.toml`) y la aplica el editor por
+`.editorconfig`. JSON, YAML y TOML usan 2 espacios. `.gitattributes` fuerza finales de línea LF.
+
+```bash
+npm install                                          # una vez: instala husky y activa los hooks
+uv run ruff check --fix . && uv run ruff format .    # formatear y corregir lo automático
+uv run ruff format --check . && uv run ruff check .  # chequeo (exit 1 si hay espacios o errores)
+```
+
+**Hook pre-commit** (`.husky/pre-commit`): ejecuta el chequeo anterior y bloquea el commit si un
+archivo tiene espacios en vez de tabs o un error de lint. Se corrige con el comando de formato y se
+vuelve a commitear.
+
+---
+
 ## Pruebas y cobertura
 
 Pruebas unitarias (`tests/unit/`), de integración (`tests/integration/`) y de contrato con Pact

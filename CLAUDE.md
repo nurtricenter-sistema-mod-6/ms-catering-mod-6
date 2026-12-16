@@ -41,9 +41,19 @@ uv run pytest -q                                     # suite completa
 # Cobertura OFICIAL (>= 80 %): capa unitaria, sin BD
 uv run pytest tests/unit --cov --cov-report=term-missing \
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
+
+npm install                                          # instala husky y activa los hooks de git (una vez)
+uv run ruff check --fix . && uv run ruff format .    # formatear (en este orden: --fix reordena imports)
+uv run ruff format --check . && uv run ruff check .  # chequeo; es lo que corre el pre-commit
 ```
 
-No hay linter ni formateador configurados.
+## Calidad de código
+
+- **Indentación con tabs en el código Python**: la fija `[tool.ruff.format] indent-style = "tab"` y la exige `ruff format --check` (sale con 1 si un archivo tiene espacios). `.editorconfig` la aplica en el editor; JSON, YAML y TOML van con 2 espacios (YAML no admite tabs).
+- **Linter**: ruff con `E`, `F`, `W`, `I` (`pyproject.toml`). Se ignoran `W191`, `E111`, `E114`, `E117` (chocan con los tabs) y `E501`. Los ejemplos de código dentro de un docstring también van con tabs, o salta `E101`.
+- **Los `.md` quedan fuera de ruff** (`extend-exclude`): ruff formatearía los bloques de código de la documentación y de las skills.
+- **Hook pre-commit** (husky, `.husky/pre-commit`): corre el chequeo sobre todo el repositorio y bloquea el commit si falla. `npm install` lo activa (`core.hooksPath = .husky/_`).
+- `.gitattributes` fuerza finales LF; `.vscode/` recomienda SonarQube for IDE, Python, Ruff y EditorConfig, y formatea al guardar con ruff.
 
 ## Trampas del entorno
 
