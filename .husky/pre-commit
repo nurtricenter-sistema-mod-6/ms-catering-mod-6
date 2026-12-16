@@ -1,0 +1,2 @@
+# Bloquea el commit si hay código con espacios en vez de tabs o con errores de lint.
+uv run ruff format --check . && uv run ruff check .

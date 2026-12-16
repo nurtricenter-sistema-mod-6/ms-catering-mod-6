@@ -21,3 +21,6 @@ build/
 # ejecutando localmente el comando de `CLAUDE.md` / `tests/README.md` §7.
 htmlcov/
 coverage.xml
+
+# Node (husky)
+node_modules/
