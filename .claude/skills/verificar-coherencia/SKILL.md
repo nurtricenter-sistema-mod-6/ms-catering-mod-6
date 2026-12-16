@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 
 1. **Pasada determinista.** Corré
-   `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/chequeos-reglas.ps1 -Todos`.
+   `uv run --no-project python .claude/hooks/chequeos_reglas.py --todos`.
 2. **Conocidas.** Si existe el `INCOHERENCIAS.md` global (skill `incoherencia`, paso 4), juntá los títulos
    de las entradas de este servicio.
 3. **Pasada semántica.** Lanzá el agente `auditor-coherencia` con la lista de conocidas.

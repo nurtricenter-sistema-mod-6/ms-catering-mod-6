@@ -217,5 +217,5 @@ Hooks de `.claude/settings.json`:
 
 | Hook | Cuándo | Qué hace |
 |---|---|---|
-| `hooks/incoherencias-abiertas.ps1` | Al abrir sesión | Lista las entradas `ABIERTA` de `INCOHERENCIAS.md` (si el archivo existe) |
-| `hooks/chequeos-reglas.ps1` | Después de cada `Edit`/`Write` | Grep sin IA de violaciones fáciles de reconocer: reloj real en domain/application (D7) y 201/204/422 (A5). Avisa y no bloquea. Con `-Todos` revisa el repositorio entero |
+| `hooks/incoherencias_abiertas.py` | Al abrir sesión | Lista las entradas `ABIERTA` de `INCOHERENCIAS.md` (si el archivo existe) |
+| `hooks/chequeos_reglas.py` | Después de cada `Edit`/`Write` | Grep sin IA de violaciones fáciles de reconocer: reloj real en domain/application (D7) y 201/204/422 (A5). Avisa y no bloquea. Con `--todos` revisa el repositorio entero |
