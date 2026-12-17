@@ -1,2 +1,2 @@
-# Bloquea el commit si hay código con espacios en vez de tabs o con errores de lint.
-uv run ruff format --check . && uv run ruff check .
+# Formatea y corrige solo los .py del stage; bloquea si queda un error que ruff no arregla solo.
+npx lint-staged

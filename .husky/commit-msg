@@ -1,0 +1,2 @@
+# Rechaza el commit si el mensaje no sigue Conventional Commits.
+npx --no -- commitlint --edit "$1"
