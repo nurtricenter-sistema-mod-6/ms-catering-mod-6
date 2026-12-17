@@ -29,7 +29,7 @@ La documentación y los nombres de test están en español. Mantené ese idioma.
 uv sync                                              # instalar (grupos dev + test)
 
 docker compose up -d catering_db                     # solo la BD (puerto 5433)
-uv run alembic upgrade head                          # el esquema lo crea Alembic, no el compose
+uv run alembic upgrade head                          # el esquema lo crea Alembic (en Docker, `catering_migrate`)
 uv run fastapi dev main.py                           # API en el host → :8000, docs en /docs (solo APP_ENV=development, R-10)
 docker compose up -d                                 # stack completo (API en 8020)
 
@@ -70,7 +70,7 @@ uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; 
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`concurrency = ["greenlet", "thread"]`** en `[tool.coverage.run]` es obligatorio: sin él, las líneas tras cada `await session.execute()` no se trazan.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**; la medición oficial es `tests/unit` completo.
-- **Imagen vigente: `betonavarro/ms-catering:0.2.1`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`, corre como el usuario `app` (uid 10001, no root), sincroniza con `--no-build`, arranca `uvicorn`/`alembic` del `.venv` sin `uv run`, no trae `curl` (healthcheck con `python -c`) y fija la base por digest. Cambiar la imagen y republicarla exige subir la etiqueta.
+- **Imagen vigente: `betonavarro/ms-catering:0.2.1`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`, corre como el usuario `app` (uid 10001, no root), sincroniza con `--no-build`, arranca `uvicorn`/`alembic` del `.venv` sin `uv run`, no trae `curl` (healthcheck con `python -c`) y fija la base por digest. La versión tiene una sola fuente: `version` de `pyproject.toml` (OpenAPI la lee con `importlib.metadata`; un test lo vigila); la etiqueta de la imagen la sigue: cambiar la imagen y republicarla exige subir las dos.
 - **El compose necesita la red externa `nurtricenter_net`**, que crea el compose del repositorio ms-api-gateway (Consul + RabbitMQ + gateway). En el host, Consul y RabbitMQ quedan **desactivados** por defecto (`CONSUL_URL`, `RABBITMQ_URL` vacíos). La autenticación está **activada** por defecto (S2): apagarla exige `AUTH_HABILITADA=false` explícito y solo en desarrollo.
 - **Cola sin DLX**: si `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ responde `PRECONDITION_FAILED`; en desarrollo se borra una vez.
 - **FastAPI 0.13x** no expone las rutas de un router incluido en `app.routes`: usá `app.openapi()["paths"]` o `calendarios.router.routes`.

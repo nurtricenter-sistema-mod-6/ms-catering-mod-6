@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from datetime import time
+from importlib.metadata import version
 
 from fastapi import Depends, FastAPI
 
@@ -93,7 +94,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
 	title="ms-catering — NUR-TRICENTER",
-	version="0.2.0",
+	# INC-5: la versión sale de pyproject.toml (única fuente); la etiqueta de la imagen la sigue.
+	version=version("ms-catering"),
 	lifespan=lifespan,
 	# `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
 	redirect_slashes=False,

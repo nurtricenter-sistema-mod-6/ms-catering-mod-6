@@ -107,8 +107,8 @@ token. El gateway aplica la misma matriz de roles antes de reenviar. "Propio" si
   igual que `GET /calendarios/{id}`.
 - Los nombres JSON de HTTP son **camelCase** (`pacienteId`, `fechaInicio`, `direccionInicial`,
   `nuevaDireccion`, `nombreDireccion`, `esPrincipal`, `totalDias`, `direccionesHabituales`…); un
-  cuerpo en snake_case se rechaza con 400. Los parámetros de ruta y de query no cambian
-  (`/calendarios/verificar-modificacion?fecha_entrega=…`; la fecha de solicitud la pone el servidor
+  cuerpo en snake_case se rechaza con 400. El parámetro de query también va en camelCase
+  (`/calendarios/verificar-modificacion?fechaEntrega=…`; la fecha de solicitud la pone el servidor
   con su reloj). Los eventos de integración siguen en snake_case (M7).
 - `GET /health` es anónimo y responde 200 o 503 con
   `{"estado": "DISPONIBLE"|"NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": …}, {"nombre": "broker", "estado": …}]}`
@@ -234,6 +234,8 @@ sin chocar con los demás servicios.
 - https://hub.docker.com/r/betonavarro/ms-catering — `betonavarro/ms-catering:0.2.1` es la vigente.
 - Para republicarla: `docker build -t betonavarro/ms-catering:0.2.1 .`, `docker login`,
   `docker push betonavarro/ms-catering:0.2.1`.
+- La versión sale de `version` en `pyproject.toml` (OpenAPI la anuncia con `importlib.metadata`):
+  al publicar una versión nueva se suben juntas esa versión y la etiqueta de la imagen.
 
 > El `Dockerfile` excluye el grupo `test` (`--no-group test`) pero no usa `--no-dev` a propósito:
 > `alembic` está en `[dependency-groups] dev` y `catering_migrate` lo necesita dentro de la imagen.

@@ -86,7 +86,7 @@ def _peticiones_malformadas(calendario_id: str) -> list[tuple[str, str, dict, in
 		(
 			"GET",
 			"/calendarios/verificar-modificacion",
-			{"params": {"fecha_entrega": "mañana"}},
+			{"params": {"fechaEntrega": "mañana"}},
 			400,
 			"SOLICITUD_INVALIDA",
 		),

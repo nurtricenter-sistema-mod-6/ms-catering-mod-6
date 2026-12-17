@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from catering.application.commands import (
@@ -172,7 +172,8 @@ async def obtener_entregas_de_fecha(
 
 @router.get("/verificar-modificacion", response_model=VerificarModificacionResponse)
 async def verificar_modificacion(
-	fecha_entrega: date,
+	# D2.1: los parámetros, como los campos JSON, van en camelCase (INC-4)
+	fecha_entrega: date = Query(alias="fechaEntrega"),
 	servicio: ValidadorCambioCalendarioService = Depends(_get_validador_service),
 	reloj: Reloj = Depends(_get_reloj),
 ):
