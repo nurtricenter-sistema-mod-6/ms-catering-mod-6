@@ -332,6 +332,19 @@ La configuración del análisis está en `sonar-project.properties`: `sonar.sour
 uv run pytest --cov --cov-report=xml:coverage.xml
 ```
 
+### Revisión de PR (CodeRabbit)
+
+CodeRabbit revisa cada PR hacia `main` y `develop` (no los drafts) y comenta en español. Su
+configuración está en `.coderabbit.yaml`:
+
+- Toma como guía `CLAUDE.md`, las skills de `.claude/` y `docs/DESIGN.md`, y tiene instrucciones
+  por capa (domain, application, infrastructure, presentation, migraciones y tests) con las reglas
+  del sistema.
+- Corre ruff (con `pyproject.toml`), hadolint, gitleaks, yamllint y actionlint.
+- Excluye archivos generados: `uv.lock`, `package-lock.json`, `htmlcov*/`, `coverage*.xml`, `pacts/*.json`.
+- Requiere la GitHub App de CodeRabbit instalada en la organización. Para pedir una revisión a
+  mano: comentar `@coderabbitai review` en el PR.
+
 ---
 
 ## Pruebas y cobertura

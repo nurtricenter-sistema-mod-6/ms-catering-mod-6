@@ -60,6 +60,7 @@ uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; 
   - `pre-push`: `ruff format --check`, `ruff check` y `pytest tests/unit`.
   - **Nunca `--no-verify`.** Si un hook falla, se corrige la causa.
 - **CI** (`.github/workflows/ci.yml`): push a `main`, `develop`, `feature/**` y PR hacia `main`/`develop`. Postgres 15 de servicio, ruff, `alembic upgrade head`, cobertura oficial de `tests/unit`, suite completa con `coverage.xml` (falla si alguna prueba se omite) y SonarCloud (`sonarqube-scan-action`, solo con `SONAR_TOKEN`). Usa el secret `SONAR_TOKEN` y las variables `SONAR_ORGANIZATION` y `SONAR_PROJECT_KEY`; el resto de `sonar.*` vive en `sonar-project.properties`. `relative_files = true` en `[tool.coverage.run]` hace que Sonar resuelva las rutas de `coverage.xml`.
+- **CodeRabbit** (`.coderabbit.yaml`, schema v2): revisa los PR hacia `main` y `develop` en `es-AR`, con instrucciones por capa que citan estas reglas, más ruff, hadolint, gitleaks, yamllint y actionlint. Si cambiás una regla de esta guía que esas instrucciones citan, actualizalas en el mismo cambio.
 - `.gitattributes` fuerza finales LF; `.vscode/` recomienda SonarQube for IDE, Python, Ruff y EditorConfig, y formatea al guardar con ruff.
 
 ## Trampas del entorno
