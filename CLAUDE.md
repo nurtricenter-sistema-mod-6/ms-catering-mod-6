@@ -42,9 +42,11 @@ uv run pytest -q                                     # suite completa
 uv run pytest tests/unit --cov --cov-report=term-missing \
     --cov-report=html:htmlcov-unit --cov-report=xml:coverage-unit.xml
 
-npm install                                          # instala husky y activa los hooks de git (una vez)
+uv run pytest --cov --cov-report=xml:coverage.xml   # coverage.xml que lee SonarCloud (el CI lo genera con BD)
+
+npm install                                          # instala husky, lint-staged y commitlint y activa los hooks de git (una vez)
 uv run ruff check --fix . && uv run ruff format .    # formatear (en este orden: --fix reordena imports)
-uv run ruff format --check . && uv run ruff check .  # chequeo; es lo que corre el pre-commit
+uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; lo corren el pre-push y el CI
 ```
 
 ## Calidad de código
@@ -52,7 +54,12 @@ uv run ruff format --check . && uv run ruff check .  # chequeo; es lo que corre 
 - **Indentación con tabs en el código Python**: la fija `[tool.ruff.format] indent-style = "tab"` y la exige `ruff format --check` (sale con 1 si un archivo tiene espacios). `.editorconfig` la aplica en el editor; JSON, YAML y TOML van con 2 espacios (YAML no admite tabs).
 - **Linter**: ruff con `E`, `F`, `W`, `I` (`pyproject.toml`). Se ignoran `W191`, `E111`, `E114`, `E117` (chocan con los tabs) y `E501`. Los ejemplos de código dentro de un docstring también van con tabs, o salta `E101`.
 - **Los `.md` quedan fuera de ruff** (`extend-exclude`): ruff formatearía los bloques de código de la documentación y de las skills.
-- **Hook pre-commit** (husky, `.husky/pre-commit`): corre el chequeo sobre todo el repositorio y bloquea el commit si falla. `npm install` lo activa (`core.hooksPath = .husky/_`).
+- **Hooks de git** (husky; `npm install` los activa con `core.hooksPath = .husky/_`):
+  - `pre-commit`: `npx lint-staged` corre `ruff check --fix` y `ruff format` sobre los `.py` del stage (`.lintstagedrc.mjs`) y vuelve a stagear lo corregido.
+  - `commit-msg`: commitlint con `@commitlint/config-conventional` (`commitlint.config.mjs`; `subject-case` desactivado).
+  - `pre-push`: `ruff format --check`, `ruff check` y `pytest tests/unit`.
+  - **Nunca `--no-verify`.** Si un hook falla, se corrige la causa.
+- **CI** (`.github/workflows/ci.yml`): push a `main`, `develop`, `feature/**` y PR hacia `main`/`develop`. Postgres 15 de servicio, ruff, `alembic upgrade head`, cobertura oficial de `tests/unit`, suite completa con `coverage.xml` (falla si alguna prueba se omite) y SonarCloud (`sonarqube-scan-action`, solo con `SONAR_TOKEN`). Usa el secret `SONAR_TOKEN` y las variables `SONAR_ORGANIZATION` y `SONAR_PROJECT_KEY`; el resto de `sonar.*` vive en `sonar-project.properties`. `relative_files = true` en `[tool.coverage.run]` hace que Sonar resuelva las rutas de `coverage.xml`.
 - `.gitattributes` fuerza finales LF; `.vscode/` recomienda SonarQube for IDE, Python, Ruff y EditorConfig, y formatea al guardar con ruff.
 
 ## Trampas del entorno
@@ -197,7 +204,7 @@ Antes de escribir cualquier test, cargá la skill correspondiente: `testing-cate
 - **Test primero.** Para cada regla: test en rojo observado (RED), implementación, test en verde (GREEN).
 - **Un test nunca se hace pasar tocando `src/` a ciegas.** Si un test revela que el código contradice la especificación, se aplica el protocolo de incoherencias. Si revela un bug, se escribe un test que documente el comportamiento actual y se dice (`tests/README.md` §8 lista los pendientes).
 - **La documentación se actualiza en el mismo cambio que el código**: `docs/DESIGN.md`, README y esta guía cuando el cambio los toca.
-- **Commits** solo cuando el usuario lo pide: Conventional Commits en español, en imperativo y sin punto final (`fix(catering): rechazar fechas fuera del rango admitido`), sin atribución de IA.
+- **Commits** solo cuando el usuario lo pide: Conventional Commits en español, en imperativo y sin punto final (`fix(catering): rechazar fechas fuera del rango admitido`), sin atribución de IA. El hook `commit-msg` (commitlint) lo valida.
 - **Nunca** `git push`, `git reset --hard`, `git clean` ni borrados de datos (volúmenes, tablas, filas).
 - Al cerrar un bloque: suite unitaria con cobertura (y la de integración si hay BD). Se informa el resultado real, incluido lo que no se pudo probar.
 

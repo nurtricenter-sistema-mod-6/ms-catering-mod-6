@@ -281,9 +281,46 @@ uv run ruff check --fix . && uv run ruff format .    # formatear y corregir lo a
 uv run ruff format --check . && uv run ruff check .  # chequeo (exit 1 si hay espacios o errores)
 ```
 
-**Hook pre-commit** (`.husky/pre-commit`): ejecuta el chequeo anterior y bloquea el commit si un
-archivo tiene espacios en vez de tabs o un error de lint. Se corrige con el comando de formato y se
-vuelve a commitear.
+### Hooks de git (husky)
+
+Después de clonar, `npm install` instala husky, lint-staged y commitlint y activa los hooks.
+
+| Hook | Corre | Bloquea si… |
+|---|---|---|
+| `pre-commit` | `npx lint-staged`: `ruff check --fix` y `ruff format` sobre los `.py` del stage | queda un error que ruff no arregla solo. Lo arreglado vuelve al stage |
+| `commit-msg` | `commitlint` (`@commitlint/config-conventional`) | el mensaje no es `tipo(alcance): resumen` |
+| `pre-push` | `ruff format --check`, `ruff check` y `pytest tests/unit` | hay un archivo sin formato, un error de lint o un test unitario roto |
+
+Integración y contrato no corren en el `pre-push` porque necesitan PostgreSQL: los corre el CI.
+No se saltan los hooks con `--no-verify`.
+
+### CI (GitHub Actions)
+
+`.github/workflows/ci.yml` corre en cada push a `main`, `develop` y `feature/**`, y en cada PR hacia
+`main` o `develop`. Un job `build` sobre `ubuntu-latest` con un PostgreSQL 15 de servicio:
+
+1. `uv sync --frozen`.
+2. `ruff format --check` y `ruff check`.
+3. `alembic upgrade head` sobre la base del job.
+4. Cobertura oficial: `pytest tests/unit --cov` (falla bajo el 80 %).
+5. Suite completa (unit + integración + contrato) con `coverage.xml`. Falla si alguna prueba se
+   omite, porque en el CI la base siempre está.
+6. Análisis de SonarCloud con la cobertura (solo si existe el secret `SONAR_TOKEN`).
+
+| Tipo (Settings → Secrets and variables → Actions) | Nombre | Valor |
+|---|---|---|
+| Secret | `SONAR_TOKEN` | token de SonarCloud (My Account → Security) |
+| Variable | `SONAR_ORGANIZATION` | organization key de SonarCloud |
+| Variable | `SONAR_PROJECT_KEY` | project key de SonarCloud |
+
+En SonarCloud el *Automatic Analysis* debe estar apagado: si no, rechaza el análisis del CI.
+La configuración del análisis está en `sonar-project.properties`.
+
+**Cobertura en local** (el mismo XML que lee Sonar; sin BD, integración y contrato se omiten):
+
+```bash
+uv run pytest --cov --cov-report=xml:coverage.xml
+```
 
 ---
 
