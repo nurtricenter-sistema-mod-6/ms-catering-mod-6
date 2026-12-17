@@ -47,7 +47,10 @@ reviews:
         Inbox y efecto del manejador en una sola transacción (M5); manejadores idempotentes (M6).
         Solo el choque con `eventos_procesados_pkey` es "ya procesado"; otra IntegrityError es transitoria.
         Consumidores toleran camelCase y snake_case (M7). Correlation id de punta a punta (H3).
-        Las tareas de fondo absorben solo la cancelación de su tarea hija, nunca la propia.
+    - path: "src/catering/infrastructure/{messaging,tareas,discovery}/**"
+      instructions: |
+        Tareas de fondo: `detener()` absorbe solo la cancelación de su tarea hija, nunca la propia
+        (vuelve a lanzar si `asyncio.current_task().cancelling()`).
     - path: "src/catering/presentation/**"
       instructions: |
         Todo éxito es 200 con cuerpo JSON en camelCase; nunca 201, 204 ni 422 (A5, D2).
@@ -58,7 +61,7 @@ reviews:
     - path: "migrations/**"
       instructions: |
         Migraciones Alembic reversibles (downgrade real). Índices con nombre de negocio cuando respaldan una invariante (I-C3).
-        Nunca borrar datos.
+        El `upgrade` nunca borra datos existentes.
     - path: "tests/unit/**"
       instructions: |
         AAA con `# Arrange` / `# Act` / `# Assert`, un comportamiento por test, nombres en español
