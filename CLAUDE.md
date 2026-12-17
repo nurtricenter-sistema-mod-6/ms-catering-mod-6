@@ -207,7 +207,7 @@ Si dos fuentes se contradicen (esta guía, `docs/DESIGN.md`, el README o el cód
 
 1. **Pará.** No la resuelvas por tu cuenta ni elijas la opción que te parezca mejor.
 2. No escribas código que dependa del punto en disputa. Si podés avanzar con otra parte, seguí y dejalo aislado.
-3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-sistema-mod-6` (clonado al lado de este: `../nurtricenter-sistema-mod-6/INCOHERENCIAS.md`). El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
+3. Registrala con la skill **`/incoherencia`**: agrega la entrada `INC-<n>` con estado `ABIERTA` en el `INCOHERENCIAS.md` global del repositorio de sistema `nurtricenter-doc-mod-6` (clonado al lado de este: `../nurtricenter-doc-mod-6/INCOHERENCIAS.md`). El archivo no existe hasta la primera incoherencia: la skill lo crea con su plantilla.
 4. Empezá la respuesta con `⚠ INC-<n>`, con las opciones y tu recomendación.
 5. **Solo el usuario decide.** Cuando decida, se anota su decisión en la entrada y pasa a `RESUELTA`.
 
@@ -217,5 +217,5 @@ Hooks de `.claude/settings.json`:
 
 | Hook | Cuándo | Qué hace |
 |---|---|---|
-| `hooks/incoherencias_abiertas.py` | Al abrir sesión | Lista las entradas `ABIERTA` de `INCOHERENCIAS.md` (si el archivo existe) |
+| `hooks/incoherencias_abiertas.py` | Al abrir sesión | Lista las entradas `ABIERTA` del `INCOHERENCIAS.md` global (`../nurtricenter-doc-mod-6/`, si existe) |
 | `hooks/chequeos_reglas.py` | Después de cada `Edit`/`Write` | Grep sin IA de violaciones fáciles de reconocer: reloj real en domain/application (D7) y 201/204/422 (A5). Avisa y no bloquea. Con `--todos` revisa el repositorio entero |

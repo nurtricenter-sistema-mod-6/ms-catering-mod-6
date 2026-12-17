@@ -1,6 +1,7 @@
-"""SessionStart: lista las entradas ABIERTA de INCOHERENCIAS.md.
+"""SessionStart: lista las entradas ABIERTA del INCOHERENCIAS.md global del sistema.
 
-El archivo solo existe desde la primera incoherencia registrada (skill /incoherencia).
+El registro vive en el repositorio de sistema `nurtricenter-doc-mod-6`, clonado al lado de este
+(INC-3, opción A). Si no está clonado o el archivo aún no existe, el hook no dice nada.
 Multiplataforma (Windows, macOS, Linux): solo usa la biblioteca estándar.
 """
 
@@ -9,8 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-# Misma ruta que el hook PowerShell original: la raíz de este repositorio.
-ARCHIVO = Path(__file__).resolve().parents[2] / "INCOHERENCIAS.md"
+ARCHIVO = Path(__file__).resolve().parents[3] / "nurtricenter-doc-mod-6" / "INCOHERENCIAS.md"
 
 ENTRADA = re.compile(
 	r"^### (?P<titulo>[^\r\n]+)(?P<cuerpo>.*?)(?=^#{2,3} |\Z)", re.MULTILINE | re.DOTALL
