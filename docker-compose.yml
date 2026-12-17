@@ -1,12 +1,5 @@
 name: ms-catering
 
-# Requisito: la infraestructura del grupo (Consul, RabbitMQ, api-gateway) levantada antes,
-# porque crea la red nurtricenter_net:
-#   en el repositorio ms-api-gateway: docker compose up -d --build   (o el sistema completo: docker-compose.sistema.yml)
-#
-# Levantar (una sola instancia de la API):
-#   docker compose up -d --build
-
 services:
   catering_db:
     image: postgres:15
@@ -16,14 +9,9 @@ services:
       POSTGRES_PASSWORD: ${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}
       POSTGRES_DB: db_catering
     ports:
-      # 5433 en el host — no colisiona con otros microservicios del grupo.
-      # Si Windows lo tiene reservado (Hyper-V/WinNAT), se puede mover sin tocar
-      # el archivo: CATERING_DB_PORT=55433 docker compose up -d catering_db
       - "${CATERING_DB_PORT:-5433}:5432"
     volumes:
       - catering_postgres_data:/var/lib/postgresql/data
-      # El esquema lo gestiona Alembic (servicio catering_migrate).
-      # bd-ms-catering.sql se conserva solo como respaldo manual.
     networks:
       - nurtricenter_net
     healthcheck:
@@ -34,12 +22,11 @@ services:
 
   catering_migrate:
     build: .
-    image: betonavarro/ms-catering:0.2.0
+    image: betonavarro/ms-catering:0.2.1
     restart: "no"
-    command: [ "uv", "run", "alembic", "upgrade", "head" ]
+    command: [ "alembic", "upgrade", "head" ]
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}@catering_db:5432/db_catering
-      # S6: la migración no atiende HTTP, así que no recibe el secreto del JWT.
       AUTH_HABILITADA: "false"
     networks:
       - nurtricenter_net
@@ -49,7 +36,7 @@ services:
 
   catering_api:
     build: .
-    image: betonavarro/ms-catering:0.2.0
+    image: betonavarro/ms-catering:0.2.1
     restart: always
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:${CATERING_DB_PASSWORD:?falta en .env (ver .env.example)}@catering_db:5432/db_catering
@@ -72,7 +59,7 @@ services:
       catering_migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)" ]
       interval: 10s
       timeout: 5s
       retries: 5

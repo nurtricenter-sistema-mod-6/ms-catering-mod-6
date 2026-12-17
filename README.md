@@ -223,22 +223,24 @@ docker compose up -d
 | Servicio | Imagen | Puerto (host) | Rol |
 |---|---|---|---|
 | `catering_db` | postgres:15 | 5433 (`CATERING_DB_PORT`) | Base de datos |
-| `catering_migrate` | betonavarro/ms-catering:0.2.0 | — | Aplica `alembic upgrade head` y termina |
-| `catering_api` | betonavarro/ms-catering:0.2.0 | 8020 | API FastAPI |
+| `catering_migrate` | betonavarro/ms-catering:0.2.1 | — | Aplica `alembic upgrade head` y termina |
+| `catering_api` | betonavarro/ms-catering:0.2.1 | 8020 | API FastAPI |
 
 Los nombres llevan el prefijo `catering_` para poder incluir este archivo en el compose del sistema
 sin chocar con los demás servicios.
 
 ### Imagen publicada
 
-- https://hub.docker.com/r/betonavarro/ms-catering — `betonavarro/ms-catering:0.2.0` es la vigente.
-- Para republicarla: `docker build -t betonavarro/ms-catering:0.2.0 .`, `docker login`,
-  `docker push betonavarro/ms-catering:0.2.0`.
+- https://hub.docker.com/r/betonavarro/ms-catering — `betonavarro/ms-catering:0.2.1` es la vigente.
+- Para republicarla: `docker build -t betonavarro/ms-catering:0.2.1 .`, `docker login`,
+  `docker push betonavarro/ms-catering:0.2.1`.
 
 > El `Dockerfile` excluye el grupo `test` (`--no-group test`) pero no usa `--no-dev` a propósito:
 > `alembic` está en `[dependency-groups] dev` y `catering_migrate` lo necesita dentro de la imagen.
-> La imagen corre como el usuario sin privilegios `app` (uid 10001), con `UV_NO_SYNC=1`, y fija
-> `python:3.12-slim` por digest (el comentario del `Dockerfile` explica cómo actualizarlo).
+> La imagen corre como el usuario sin privilegios `app` (uid 10001) y fija `python:3.12-slim` por
+> digest (el comentario del `Dockerfile` explica cómo actualizarlo). Los `uv sync` usan `--no-build`
+> (ninguna dependencia se compila desde sdist) y en runtime se llaman `uvicorn` y `alembic` del
+> `.venv` sin `uv run`. No trae `curl`: el healthcheck del compose usa `python -c` con `urllib`.
 
 ### Comandos habituales
 
