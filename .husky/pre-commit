@@ -1,0 +1,2 @@
+# Formatea y corrige solo los .py del stage; bloquea si queda un error que ruff no arregla solo.
+npx lint-staged

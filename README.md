@@ -264,6 +264,66 @@ uv run alembic history                                       # ver historial
 
 ---
 
+## Calidad de código
+
+**Extensiones recomendadas** (VS Code las sugiere al abrir el repositorio, `.vscode/extensions.json`):
+SonarQube for IDE (`sonarsource.sonarlint-vscode`), Python (`ms-python.python`), Ruff
+(`charliermarsh.ruff`) y EditorConfig (`editorconfig.editorconfig`). El editor formatea al guardar
+con ruff. En PyCharm se instala el plugin *SonarQube for IDE* desde el marketplace.
+
+**Regla de tabs:** el código Python se indenta con tabs, no con espacios. La fija ruff
+(`[tool.ruff.format] indent-style = "tab"` en `pyproject.toml`) y la aplica el editor por
+`.editorconfig`. JSON, YAML y TOML usan 2 espacios. `.gitattributes` fuerza finales de línea LF.
+
+```bash
+npm install                                          # una vez: instala husky y activa los hooks
+uv run ruff check --fix . && uv run ruff format .    # formatear y corregir lo automático
+uv run ruff format --check . && uv run ruff check .  # chequeo (exit 1 si hay espacios o errores)
+```
+
+### Hooks de git (husky)
+
+Después de clonar, `npm install` instala husky, lint-staged y commitlint y activa los hooks.
+
+| Hook | Corre | Bloquea si… |
+|---|---|---|
+| `pre-commit` | `npx lint-staged`: `ruff check --fix` y `ruff format` sobre los `.py` del stage | queda un error que ruff no arregla solo. Lo arreglado vuelve al stage |
+| `commit-msg` | `commitlint` (`@commitlint/config-conventional`) | el mensaje no es `tipo(alcance): resumen` |
+| `pre-push` | `ruff format --check`, `ruff check` y `pytest tests/unit` | hay un archivo sin formato, un error de lint o un test unitario roto |
+
+Integración y contrato no corren en el `pre-push` porque necesitan PostgreSQL: los corre el CI.
+No se saltan los hooks con `--no-verify`.
+
+### CI (GitHub Actions)
+
+`.github/workflows/ci.yml` corre en cada push a `main`, `develop` y `feature/**`, y en cada PR hacia
+`main` o `develop`. Un job `build` sobre `ubuntu-latest` con un PostgreSQL 15 de servicio:
+
+1. `uv sync --frozen`.
+2. `ruff format --check` y `ruff check`.
+3. `alembic upgrade head` sobre la base del job.
+4. Cobertura oficial: `pytest tests/unit --cov` (falla bajo el 80 %).
+5. Suite completa (unit + integración + contrato) con `coverage.xml`. Falla si alguna prueba se
+   omite, porque en el CI la base siempre está.
+6. Análisis de SonarCloud con la cobertura (solo si existe el secret `SONAR_TOKEN`).
+
+| Tipo (Settings → Secrets and variables → Actions) | Nombre | Valor |
+|---|---|---|
+| Secret | `SONAR_TOKEN` | token de SonarCloud (My Account → Security) |
+| Variable | `SONAR_ORGANIZATION` | organization key de SonarCloud |
+| Variable | `SONAR_PROJECT_KEY` | project key de SonarCloud |
+
+En SonarCloud el *Automatic Analysis* debe estar apagado: si no, rechaza el análisis del CI.
+La configuración del análisis está en `sonar-project.properties`.
+
+**Cobertura en local** (el mismo XML que lee Sonar; sin BD, integración y contrato se omiten):
+
+```bash
+uv run pytest --cov --cov-report=xml:coverage.xml
+```
+
+---
+
 ## Pruebas y cobertura
 
 Pruebas unitarias (`tests/unit/`), de integración (`tests/integration/`) y de contrato con Pact

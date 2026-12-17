@@ -1,11 +1,11 @@
 ---
 name: verificar-coherencia
-description: Audita este repositorio buscando contradicciones entre CLAUDE.md, docs/DESIGN.md y el código. Muestra las candidatas y solo registra en el INCOHERENCIAS.md global del repositorio de sistema nurtricenter-sistema-mod-6 las que el usuario confirma.
+description: Audita este repositorio buscando contradicciones entre CLAUDE.md, docs/DESIGN.md y el código. Muestra las candidatas y solo registra en el INCOHERENCIAS.md global del repositorio de sistema nurtricenter-doc-mod-6 las que el usuario confirma.
 disable-model-invocation: true
 ---
 
 1. **Pasada determinista.** Corré
-   `powershell -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/chequeos-reglas.ps1 -Todos`.
+   `uv run --no-project python .claude/hooks/chequeos_reglas.py --todos`.
 2. **Conocidas.** Si existe el `INCOHERENCIAS.md` global (skill `incoherencia`, paso 4), juntá los títulos
    de las entradas de este servicio.
 3. **Pasada semántica.** Lanzá el agente `auditor-coherencia` con la lista de conocidas.

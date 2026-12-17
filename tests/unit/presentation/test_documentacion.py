@@ -10,17 +10,17 @@ from catering.presentation.api.documentacion import opciones_de_documentacion
 
 
 def test_en_development_se_publican_las_rutas_por_defecto():
-    # Act
-    opciones = opciones_de_documentacion("development")
+	# Act
+	opciones = opciones_de_documentacion("development")
 
-    # Assert
-    assert opciones == {}
+	# Assert
+	assert opciones == {}
 
 
 @pytest.mark.parametrize("entorno", ["docker", "production", ""])
 def test_fuera_de_development_no_se_publica_ninguna_ruta_de_documentacion(entorno):
-    # Act
-    opciones = opciones_de_documentacion(entorno)
+	# Act
+	opciones = opciones_de_documentacion(entorno)
 
-    # Assert
-    assert opciones == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+	# Assert
+	assert opciones == {"docs_url": None, "redoc_url": None, "openapi_url": None}

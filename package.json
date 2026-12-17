@@ -1,0 +1,21 @@
+{
+  "name": "ms-catering-mod-6",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hooks de git (husky) de ms-catering; el servicio es Python y se gestiona con uv",
+  "scripts": {
+    "prepare": "husky",
+    "format": "uv run ruff check --fix . && uv run ruff format .",
+    "lint": "uv run ruff format --check . && uv run ruff check ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nurtricenter-sistema-mod-6/ms-catering-mod-6.git"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0"
+  }
+}
