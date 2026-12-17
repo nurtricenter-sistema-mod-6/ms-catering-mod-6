@@ -69,6 +69,8 @@ markers = [
 # `source_pkgs` (y no `source`) es lo que hace que la cobertura resuelva bien el
 # paquete con el layout src/; con `source` es habitual obtener un falso 0 %.
 source_pkgs = ["catering"]
+# Rutas relativas en coverage.xml: SonarCloud las resuelve contra el repositorio (sonar.sources=src).
+relative_files = true
 branch = true
 # SQLAlchemy asyncio reanuda el código tras cada `await session.execute()` dentro
 # de un greenlet; sin declararlo, coverage.py deja de trazar esas líneas y los

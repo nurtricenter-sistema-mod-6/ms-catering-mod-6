@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+    branches: [main, develop]
+
+# Una corrida por rama o PR: un push nuevo cancela la anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, tests y SonarCloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: db_catering
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d db_catering"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Base efímera del job; no son secretos reales (S6 aplica al .env del despliegue).
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/db_catering
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/db_catering
+      JWT_SECRET: secreto-de-ci-de-al-menos-32-bytes-de-largo
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # Sonar necesita el historial completo
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Instalar dependencias
+        run: uv sync --frozen
+
+      - name: Formato y lint
+        run: |
+          uv run ruff format --check .
+          uv run ruff check .
+
+      - name: Migrar la base
+        run: uv run alembic upgrade head
+
+      - name: Cobertura oficial (capa unitaria, >= 80 %)
+        run: uv run pytest tests/unit -q --cov
+
+      - name: Suite completa (unit + integración + contrato) con cobertura para Sonar
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run pytest -rs --cov --cov-report=xml:coverage.xml | tee pytest.log
+          # Las pruebas con base se omiten (skip) si no la encuentran: en el CI eso es un fallo.
+          if grep -q '^SKIPPED' pytest.log; then
+            echo "::error::Hay pruebas omitidas: la base de datos del job no respondió."
+            exit 1
+          fi
+
+      - name: Análisis de SonarCloud
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
