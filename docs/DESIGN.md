@@ -273,7 +273,7 @@ Toda escritura responde **200 con el calendario completo** tal como lo devuelve 
 | POST | `/calendarios` | admin | `CalendarioResponse` | `DURACION_INVALIDA`, `FECHAS_INVALIDAS`, `FECHA_FUERA_DEL_RANGO_ADMITIDO`, `CALENDARIO_SOLAPADO` (409), `ID_INVALIDO` |
 | GET | `/calendarios` | admin | lista de calendarios activos | — |
 | GET | `/calendarios/entregas/fecha/{fecha}` | admin | calendarios con entregas `PROGRAMADA` esa fecha | — |
-| GET | `/calendarios/verificar-modificacion?fecha_entrega` | admin, paciente, nutricionista | `{puedeModificar, diasFaltantes}` | — |
+| GET | `/calendarios/verificar-modificacion?fechaEntrega` | admin, paciente, nutricionista | `{puedeModificar, diasFaltantes}` | — |
 | GET | `/calendarios/paciente/{pacienteId}` | admin, paciente (propio), nutricionista | `CalendarioResponse` | `PACIENTE_SIN_CALENDARIO_ACTIVO` (400), `ACCESO_DENEGADO` |
 | GET | `/calendarios/{calendarioId}` | admin, paciente (propio), nutricionista | `CalendarioResponse` | `CALENDARIO_NO_ENCONTRADO` (400), `ACCESO_DENEGADO` |
 | DELETE | `/calendarios/{calendarioId}` | admin | calendario en estado `CANCELADO` (cancelación lógica) | `CALENDARIO_INACTIVO` (409), `CALENDARIO_NO_ENCONTRADO` |
@@ -287,7 +287,7 @@ Toda escritura responde **200 con el calendario completo** tal como lo devuelve 
 
 Notas:
 
-- `fecha_entrega` de `/verificar-modificacion` es un parámetro de consulta con ese nombre (snake_case) tal como lo declara el router.
+- `fechaEntrega` de `/verificar-modificacion` es un parámetro de consulta en camelCase, como los campos JSON (D2.1: el `{campo}` de los errores es el nombre del campo o parámetro en camelCase). `fecha_entrega` se rechaza con 400 `SOLICITUD_INVALIDA` (INC-4).
 - La `fecha_solicitud` de las modificaciones y de `/verificar-modificacion` **no la manda el cliente**: sale de `Reloj.hoy_negocio()` (La Paz) inyectado en el router (D7). Si el cliente la envía en la query, se ignora: la consulta y el PATCH responden igual sobre la regla de 2 días.
 - La pertenencia de las modificaciones se comprueba antes del comando (`_exigir_pertenencia`); el orden de `_cargar_calendario` es: token de paciente sin `paciente_id` válido → 403; calendario inexistente → 400 `CALENDARIO_NO_ENCONTRADO`; calendario de otro paciente → 403.
 - Los cuerpos: `CrearCalendarioRequest {pacienteId, fechaInicio, fechaFin, direccionInicial{direccion, referencia?, zona?}, planNutricionalId?}`, `CambiarDireccionRequest {nuevaDireccion}`, `MarcarSinEntregaRequest {motivo?}`, `AsignarDireccionHabitualRequest {nombreDireccion}`, `RegistrarDireccionHabitualRequest {nombre, direccion, esPrincipal}` (`presentation/api/schemas/schemas.py`). `ModeloEntrada` solo acepta nombres camelCase.
@@ -505,11 +505,11 @@ PostgreSQL 15 (`db_catering`), SQLAlchemy async con asyncpg. Esquema versionado 
 ```bash
 uv sync
 docker compose up -d catering_db        # BD en el puerto 5433 del host (CATERING_DB_PORT para moverlo)
-uv run alembic upgrade head             # el esquema lo crea Alembic, no el compose
+uv run alembic upgrade head             # el esquema lo crea Alembic (en Docker, `catering_migrate`)
 uv run fastapi dev main.py              # API en el host, docs en /docs (solo APP_ENV=development, R-10)
 ```
 
-En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.0`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del gateway. Los secretos (`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `CATERING_DB_PASSWORD`) salen del `.env` sin versionar y no tienen valor por defecto: sin ellos el compose no arranca (S6, R-8; plantilla en `.env.example`, guía en el README). `catering_migrate` corre con `AUTH_HABILITADA=false`: no atiende HTTP y no recibe el secreto.
+En el host, Consul y RabbitMQ quedan desactivados por defecto. El `docker-compose.yml` del servicio necesita la red externa `nurtricenter_net`, que crea el compose del repositorio ms-api-gateway (Consul, RabbitMQ y gateway); `docker compose up -d` levanta `catering_db`, `catering_migrate` (Alembic) y `catering_api` (imagen `betonavarro/ms-catering:0.2.1`, puerto 8020). El sistema completo se levanta con `docker-compose.sistema.yml` del repositorio de sistema `nurtricenter-doc-mod-6`. Los secretos (`JWT_SECRET`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `CATERING_DB_PASSWORD`) salen del `.env` sin versionar y no tienen valor por defecto: sin ellos el compose no arranca (S6, R-8; plantilla en `.env.example`, guía en el README). `catering_migrate` corre con `AUTH_HABILITADA=false`: no atiende HTTP y no recibe el secreto.
 
 Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ rechaza la nueva declaración (`PRECONDITION_FAILED`): en desarrollo hay que borrarla una vez.
 
@@ -568,5 +568,5 @@ Si la cola `ms-catering.eventos` ya existía sin argumentos de dead letter, Rabb
 | Salud (H2) | `/health` comprueba la base y, si hay `RABBITMQ_URL`, el broker (§11) |
 | Reloj (D7) | Puerto `Reloj`, `ZONA_NEGOCIO = America/La_Paz`; el «hoy» de la anticipación y del corte D-1 sale de él |
 | Correlación (H3) | Petición: middleware `CorrelacionDeSolicitud` (§11). Mensaje: el consumidor fija `correlation_id` (o el `message_id` efectivo, truncado a 64) mientras corren inbox, efecto y outbox. Job del corte D-1: un id nuevo por ejecución. Logs: `logging.basicConfig` con el formato `%(asctime)s %(levelname)s [%(correlation_id)s] %(name)s: %(message)s` y `FiltroDeCorrelacion` en los handlers del logger raíz (`-` sin contexto) |
-| Procesos de fondo | `lifespan` (`presentation/api/main.py`) arranca, solo con `RABBITMQ_URL`, `OutboxRelay`, `ConsumidorEventos` y `TareaCorteEntregas`, y los detiene al cerrar |
+| Procesos de fondo | `lifespan` (`presentation/api/main.py`) arranca, solo con `RABBITMQ_URL`, `OutboxRelay`, `ConsumidorEventos` y `TareaCorteEntregas`, y los detiene al cerrar, también si el arranque o el servicio salen por excepción (`try/finally`); si un cierre falla se loguea y los demás, incluida la baja en Consul, igual corren. Una cancelación no se captura: corta los cierres pendientes. `detener()` absorbe solo la cancelación de su tarea hija; si se cancela el propio `detener()`, la cancelación se propaga (`asyncio.current_task().cancelling()`) |
 | Gateway (S1, S4) | Única entrada pública; emite el claim `paciente_id` del token que este servicio usa para la pertenencia |

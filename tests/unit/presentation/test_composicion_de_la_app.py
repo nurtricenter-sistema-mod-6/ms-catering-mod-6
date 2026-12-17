@@ -16,6 +16,7 @@ Eso exige una petición real contra una base real y vive en `tests/integration/`
 """
 
 import inspect
+from importlib.metadata import version
 
 from fastapi.routing import APIRoute
 
@@ -169,3 +170,14 @@ def test_el_router_no_calcula_la_fecha_de_solicitud_con_date_today():
 	# Act / Assert
 	assert "date.today(" not in codigo
 	assert "datetime.now(" not in codigo
+
+
+def test_openapi_anuncia_la_version_del_paquete():
+	# Arrange — INC-5: pyproject.toml es la única fuente de la versión
+	esperada = version("ms-catering")
+
+	# Act
+	anunciada = app.openapi()["info"]["version"]
+
+	# Assert
+	assert anunciada == esperada

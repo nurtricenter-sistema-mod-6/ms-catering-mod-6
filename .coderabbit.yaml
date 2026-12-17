@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Revisión automática de PR con CodeRabbit. Las reglas del sistema (A, D, M, S, H, K) están en
+# CLAUDE.md, que CodeRabbit lee solo como guía de código; acá se enfocan por capa.
+language: "es-AR"
+
+reviews:
+  # Sonar y ruff ya cubren estilo y lint: CodeRabbit se enfoca en reglas de negocio y lógica.
+  profile: "chill"
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^develop$"
+
+  path_filters:
+    - "!uv.lock"
+    - "!package-lock.json"
+    - "!node_modules/**"
+    - "!htmlcov*/**"
+    - "!coverage*.xml"
+    - "!pacts/*.json"
+
+  path_instructions:
+    - path: "src/catering/domain/**"
+      instructions: |
+        Dominio puro (A1): sin imports de SQLAlchemy, FastAPI, Pydantic, aio-pika ni serialización.
+        Cada invariante se comprueba antes de mutar el estado y cita su código (`# I-C3`) (D1).
+        Un dato faltante nunca se inventa: es un estado del modelo (pendiente) o un error (D6).
+        Prohibido `date.today()` y `datetime.now()`: el "hoy" viene del puerto `Reloj` (D7).
+        Cada fallo de negocio tiene una excepción propia con código único (D2).
+    - path: "src/catering/application/**"
+      instructions: |
+        Application no usa el ORM (A2) ni el reloj real (D7).
+        Caso de uso canónico: obtener_por_id → si None, CalendarioNoEncontradoError → método de dominio → guardar.
+        Ninguna constante de negocio fija (K2); un caso de uso por acción y sin dependencias muertas (K3).
+        Comandos y queries son dataclasses frozen.
+    - path: "src/catering/infrastructure/persistence/**"
+      instructions: |
+        El agregado se carga y se guarda completo: toda lectura pasa por `_EAGER` (selectinload), nunca `session.get()`.
+        El outbox se escribe en la misma sesión que el agregado (M4).
+        `fecha_creacion` y `fecha_modificacion` las fija la persistencia, como timestamptz (D8).
+    - path: "src/catering/infrastructure/messaging/**"
+      instructions: |
+        Fallo transitorio: un reintento y después DLQ; payload inválido o regla de negocio incumplida: DLQ directo (M3).
+        Inbox y efecto del manejador en una sola transacción (M5); manejadores idempotentes (M6).
+        Solo el choque con `eventos_procesados_pkey` es "ya procesado"; otra IntegrityError es transitoria.
+        Consumidores toleran camelCase y snake_case (M7). Correlation id de punta a punta (H3).
+    - path: "src/catering/infrastructure/{messaging,tareas,discovery}/**"
+      instructions: |
+        Tareas de fondo: `detener()` absorbe solo la cancelación de su tarea hija, nunca la propia
+        (vuelve a lanzar si `asyncio.current_task().cancelling()`).
+    - path: "src/catering/presentation/**"
+      instructions: |
+        Todo éxito es 200 con cuerpo JSON en camelCase; nunca 201, 204 ni 422 (A5, D2).
+        Errores: `{codigo, mensaje}` con el catálogo genérico (D2.1) o el código de negocio de docs/DESIGN.md §13.
+        Id inexistente → 400 `<ENTIDAD>_NO_ENCONTRADO`; 404 solo para un path que no existe.
+        Cada endpoint declara sus roles (S3). Con rol `paciente`, se valida la pertenencia con el claim `paciente_id` (S4).
+        `_get_repo` tipa el puerto, no la implementación, con `Depends(get_db_session, scope="function")`.
+    - path: "migrations/**"
+      instructions: |
+        Migraciones Alembic reversibles (downgrade real). Índices con nombre de negocio cuando respaldan una invariante (I-C3).
+        El `upgrade` nunca borra datos existentes.
+    - path: "tests/unit/**"
+      instructions: |
+        AAA con `# Arrange` / `# Act` / `# Assert`, un comportamiento por test, nombres en español
+        `test_<accion>_<condicion>_<resultado_esperado>`, fechas fijas.
+        Dobles con `AsyncMock(spec=CalendarioEntregaRepository)`; `assert_awaited_once_with`, nunca `assert_called_once_with`.
+        Cada rama de error cierra con `guardar.assert_not_awaited()`.
+        Prohibido doblar AsyncSession, simular resultados de SQLAlchemy o levantar un cliente HTTP.
+        Prohibido `# pragma: no cover`.
+    - path: "tests/integration/**"
+      instructions: |
+        Cero mocks; ningún test asume la BD vacía; nada de TRUNCATE, DELETE ni DROP.
+        Aislamiento por transacción reversible (savepoint). Calendarios en 2099 (modificables) o 2020 (nunca).
+        `test_convenciones_del_entorno.py` es el guardián: señalá cualquier cambio que lo relaje.
+    - path: "tests/contract/**"
+      instructions: |
+        Un test de contrato por evento publicado o consumido (K4). Provider states con savepoint sobre PostgreSQL.
+    - path: "Dockerfile"
+      instructions: |
+        La imagen se construye como root y corre como `app`; lo copiado no debe ser modificable en runtime.
+        `uv sync` con `--frozen --no-build`; en runtime, binarios del .venv sin `uv run`. Base fijada por digest.
+    - path: ".github/workflows/**"
+      instructions: |
+        El CI debe fallar si alguna prueba se omite. Secretos solo por `secrets.*`; nunca en claro.
+
+  tools:
+    ruff:
+      enabled: true
+      config_file: "pyproject.toml"
+    hadolint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    # CLAUDE.md y las skills de .claude/ se detectan por defecto; se suma el diseño interno.
+    filePatterns:
+      - files: "docs/DESIGN.md"
+        applyTo: "src/**"

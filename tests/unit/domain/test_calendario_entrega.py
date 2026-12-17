@@ -139,8 +139,12 @@ def test_crear_con_fin_anterior_al_inicio_lanza_fechas_invalidas(direccion_domic
 
 
 def test_crear_dos_calendarios_genera_identidades_distintas(construir_calendario):
-	# Act / Assert
-	assert construir_calendario().id != construir_calendario().id
+	# Act
+	primero = construir_calendario()
+	segundo = construir_calendario()
+
+	# Assert
+	assert primero.id != segundo.id
 
 
 def test_el_constructor_rehidrata_sin_validar_ni_generar_entregas(direccion_domicilio):

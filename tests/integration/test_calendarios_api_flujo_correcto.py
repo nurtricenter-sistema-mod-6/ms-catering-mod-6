@@ -282,7 +282,7 @@ async def test_verificar_modificacion_con_anticipacion_suficiente_permite_modifi
 
 	# Act
 	respuesta = await cliente.get(
-		"/calendarios/verificar-modificacion", params={"fecha_entrega": "2026-01-10"}
+		"/calendarios/verificar-modificacion", params={"fechaEntrega": "2026-01-10"}
 	)
 
 	# Assert
@@ -296,7 +296,7 @@ async def test_verificar_modificacion_con_un_dia_de_anticipacion_informa_lo_que_
 
 	# Act
 	respuesta = await cliente.get(
-		"/calendarios/verificar-modificacion", params={"fecha_entrega": "2026-01-10"}
+		"/calendarios/verificar-modificacion", params={"fechaEntrega": "2026-01-10"}
 	)
 
 	# Assert
@@ -311,7 +311,7 @@ async def test_verificar_modificacion_ignora_la_fecha_de_solicitud_que_manda_el_
 	# Act
 	respuesta = await cliente.get(
 		"/calendarios/verificar-modificacion",
-		params={"fecha_entrega": "2026-01-10", "fecha_solicitud": "2026-01-01"},
+		params={"fechaEntrega": "2026-01-10", "fechaSolicitud": "2026-01-01"},
 	)
 
 	# Assert
@@ -398,4 +398,23 @@ async def test_cancelar_calendario_conserva_las_entregas_de_hoy_y_manana(cliente
 	assert entrega_del(calendario, "2099-01-02")["estado"] == "PROGRAMADA"
 	assert {e["estado"] for e in calendario["entregas"] if e["fecha"] >= "2099-01-03"} == {
 		"CANCELADA"
+	}
+
+
+async def test_verificar_modificacion_con_el_nombre_snake_case_lo_rechaza_nombrando_fecha_entrega(
+	cliente,
+):
+	# Arrange — INC-4: el parámetro se llama `fechaEntrega` (D2.1: parámetros en camelCase)
+	_hoy_en_la_paz(2026, 1, 1)
+
+	# Act
+	respuesta = await cliente.get(
+		"/calendarios/verificar-modificacion", params={"fecha_entrega": "2026-01-10"}
+	)
+
+	# Assert
+	assert respuesta.status_code == 400
+	assert respuesta.json() == {
+		"codigo": "SOLICITUD_INVALIDA",
+		"mensaje": "El campo 'fechaEntrega' no tiene un valor válido.",
 	}

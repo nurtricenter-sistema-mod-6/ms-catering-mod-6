@@ -93,3 +93,69 @@ async def test_lifespan_pasa_servicio_direccion_al_registro_de_consul(monkeypatc
 
 	# Assert: R-19
 	assert direcciones == ["10.0.0.7"]
+
+
+_DETENIDOS = [
+	"OutboxRelay.detener",
+	"ConsumidorEventos.detener",
+	"TareaCorteEntregas.detener",
+	"RegistroConsul.detener",
+]
+
+
+async def test_lifespan_que_sale_por_excepcion_igual_detiene_los_procesos_y_desregistra(
+	monkeypatch, llamadas
+):
+	# Arrange
+	monkeypatch.setattr(settings, "rabbitmq_url", "amqp://guest:guest@rabbitmq/")
+	monkeypatch.setattr(settings, "consul_url", "http://consul:8500")
+
+	# Act
+	with pytest.raises(RuntimeError):
+		async with lifespan(app):
+			raise RuntimeError("fallo con los procesos ya iniciados")
+
+	# Assert (S9152)
+	assert llamadas[4:] == _DETENIDOS
+
+
+async def test_lifespan_con_un_proceso_que_falla_al_detenerse_igual_detiene_los_demas(
+	monkeypatch, llamadas
+):
+	# Arrange
+	monkeypatch.setattr(settings, "rabbitmq_url", "amqp://guest:guest@rabbitmq/")
+	monkeypatch.setattr(settings, "consul_url", "http://consul:8500")
+
+	async def _detener_que_falla(self):
+		llamadas.append("OutboxRelay.detener")
+		raise RuntimeError("el broker se cayó durante el cierre")
+
+	monkeypatch.setattr(OutboxRelay, "detener", _detener_que_falla)
+
+	# Act
+	async with lifespan(app):
+		pass
+
+	# Assert
+	assert llamadas[4:] == _DETENIDOS
+
+
+async def test_lifespan_con_un_proceso_que_falla_al_iniciar_detiene_lo_ya_iniciado(
+	monkeypatch, llamadas
+):
+	# Arrange
+	monkeypatch.setattr(settings, "rabbitmq_url", "amqp://guest:guest@rabbitmq/")
+	monkeypatch.setattr(settings, "consul_url", "http://consul:8500")
+
+	def _iniciar_que_falla(self):
+		raise RuntimeError("no se pudo crear la tarea")
+
+	monkeypatch.setattr(ConsumidorEventos, "iniciar", _iniciar_que_falla)
+
+	# Act
+	with pytest.raises(RuntimeError):
+		async with lifespan(app):
+			pass
+
+	# Assert
+	assert llamadas == ["RegistroConsul.iniciar", "OutboxRelay.iniciar", *_DETENIDOS]

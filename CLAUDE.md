@@ -29,7 +29,7 @@ La documentación y los nombres de test están en español. Mantené ese idioma.
 uv sync                                              # instalar (grupos dev + test)
 
 docker compose up -d catering_db                     # solo la BD (puerto 5433)
-uv run alembic upgrade head                          # el esquema lo crea Alembic, no el compose
+uv run alembic upgrade head                          # el esquema lo crea Alembic (en Docker, `catering_migrate`)
 uv run fastapi dev main.py                           # API en el host → :8000, docs en /docs (solo APP_ENV=development, R-10)
 docker compose up -d                                 # stack completo (API en 8020)
 
@@ -60,6 +60,7 @@ uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; 
   - `pre-push`: `ruff format --check`, `ruff check` y `pytest tests/unit`.
   - **Nunca `--no-verify`.** Si un hook falla, se corrige la causa.
 - **CI** (`.github/workflows/ci.yml`): push a `main`, `develop`, `feature/**` y PR hacia `main`/`develop`. Postgres 15 de servicio, ruff, `alembic upgrade head`, cobertura oficial de `tests/unit`, suite completa con `coverage.xml` (falla si alguna prueba se omite) y SonarCloud (`sonarqube-scan-action`, solo con `SONAR_TOKEN`). Usa el secret `SONAR_TOKEN` y las variables `SONAR_ORGANIZATION` y `SONAR_PROJECT_KEY`; el resto de `sonar.*` vive en `sonar-project.properties`. `relative_files = true` en `[tool.coverage.run]` hace que Sonar resuelva las rutas de `coverage.xml`.
+- **CodeRabbit** (`.coderabbit.yaml`, schema v2): revisa los PR hacia `main` y `develop` en `es-AR`, con instrucciones por capa que citan estas reglas, más ruff, hadolint, gitleaks, yamllint y actionlint. Si cambiás una regla de esta guía que esas instrucciones citan, actualizalas en el mismo cambio.
 - `.gitattributes` fuerza finales LF; `.vscode/` recomienda SonarQube for IDE, Python, Ruff y EditorConfig, y formatea al guardar con ruff.
 
 ## Trampas del entorno
@@ -69,7 +70,7 @@ uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; 
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`concurrency = ["greenlet", "thread"]`** en `[tool.coverage.run]` es obligatorio: sin él, las líneas tras cada `await session.execute()` no se trazan.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**; la medición oficial es `tests/unit` completo.
-- **Imagen vigente: `betonavarro/ms-catering:0.2.0`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`.
+- **Imagen vigente: `betonavarro/ms-catering:0.2.1`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`, corre como el usuario `app` (uid 10001, no root), sincroniza con `--no-build`, arranca `uvicorn`/`alembic` del `.venv` sin `uv run`, no trae `curl` (healthcheck con `python -c`) y fija la base por digest. La versión tiene una sola fuente: `version` de `pyproject.toml` (OpenAPI la lee con `importlib.metadata`; un test lo vigila); la etiqueta de la imagen la sigue: cambiar la imagen y republicarla exige subir las dos.
 - **El compose necesita la red externa `nurtricenter_net`**, que crea el compose del repositorio ms-api-gateway (Consul + RabbitMQ + gateway). En el host, Consul y RabbitMQ quedan **desactivados** por defecto (`CONSUL_URL`, `RABBITMQ_URL` vacíos). La autenticación está **activada** por defecto (S2): apagarla exige `AUTH_HABILITADA=false` explícito y solo en desarrollo.
 - **Cola sin DLX**: si `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ responde `PRECONDITION_FAILED`; en desarrollo se borra una vez.
 - **FastAPI 0.13x** no expone las rutas de un router incluido en `app.routes`: usá `app.openapi()["paths"]` o `calendarios.router.routes`.

@@ -50,7 +50,9 @@ class OutboxRelay:
 			try:
 				await self._tarea
 			except asyncio.CancelledError:
-				pass
+				# Se absorbe solo la cancelación de la tarea hija; si cancelan este detener(), se propaga
+				if asyncio.current_task().cancelling():
+					raise
 		await self._cerrar_conexion()
 
 	async def _bucle(self) -> None:

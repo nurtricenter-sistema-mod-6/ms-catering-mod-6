@@ -86,7 +86,9 @@ class RegistroConsul:
 			try:
 				await self._tarea
 			except asyncio.CancelledError:
-				pass
+				# Se absorbe solo la cancelación de la tarea hija; si cancelan este detener(), se propaga
+				if asyncio.current_task().cancelling():
+					raise
 
 	async def _esta_registrado(self, client: httpx.AsyncClient) -> bool:
 		respuesta = await client.get(f"{self._consul_url}/v1/agent/service/{self.servicio_id}")

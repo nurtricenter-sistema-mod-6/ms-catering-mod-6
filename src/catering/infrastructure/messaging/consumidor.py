@@ -95,7 +95,9 @@ class ConsumidorEventos:
 			try:
 				await self._tarea
 			except asyncio.CancelledError:
-				pass
+				# Se absorbe solo la cancelación de la tarea hija; si cancelan este detener(), se propaga
+				if asyncio.current_task().cancelling():
+					raise
 		if self._conexion is not None:
 			await self._conexion.close()
 

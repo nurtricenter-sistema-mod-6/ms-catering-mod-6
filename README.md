@@ -1,5 +1,9 @@
 # ms-catering — BC4 Gestión de Catering
 
+[![CI](https://github.com/nurtricenter-sistema-mod-6/ms-catering-mod-6/actions/workflows/ci.yml/badge.svg)](https://github.com/nurtricenter-sistema-mod-6/ms-catering-mod-6/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=nurtricenter-sistema-mod-6_ms-catering-mod-6&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=nurtricenter-sistema-mod-6_ms-catering-mod-6)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=nurtricenter-sistema-mod-6_ms-catering-mod-6&metric=coverage)](https://sonarcloud.io/summary/new_code?id=nurtricenter-sistema-mod-6_ms-catering-mod-6)
+
 **Sistema:** NUR-TRICENTER — Sistema Integral de Gestión Nutricional  
 **Responsable:** Luis Humberto Navarro Ribeiro  
 **Bounded Context:** BC4 – Gestión de Catering (calendario de entrega) · puerto host 8020  
@@ -103,8 +107,8 @@ token. El gateway aplica la misma matriz de roles antes de reenviar. "Propio" si
   igual que `GET /calendarios/{id}`.
 - Los nombres JSON de HTTP son **camelCase** (`pacienteId`, `fechaInicio`, `direccionInicial`,
   `nuevaDireccion`, `nombreDireccion`, `esPrincipal`, `totalDias`, `direccionesHabituales`…); un
-  cuerpo en snake_case se rechaza con 400. Los parámetros de ruta y de query no cambian
-  (`/calendarios/verificar-modificacion?fecha_entrega=…`; la fecha de solicitud la pone el servidor
+  cuerpo en snake_case se rechaza con 400. El parámetro de query también va en camelCase
+  (`/calendarios/verificar-modificacion?fechaEntrega=…`; la fecha de solicitud la pone el servidor
   con su reloj). Los eventos de integración siguen en snake_case (M7).
 - `GET /health` es anónimo y responde 200 o 503 con
   `{"estado": "DISPONIBLE"|"NO_DISPONIBLE", "componentes": [{"nombre": "baseDeDatos", "estado": …}, {"nombre": "broker", "estado": …}]}`
@@ -219,20 +223,26 @@ docker compose up -d
 | Servicio | Imagen | Puerto (host) | Rol |
 |---|---|---|---|
 | `catering_db` | postgres:15 | 5433 (`CATERING_DB_PORT`) | Base de datos |
-| `catering_migrate` | betonavarro/ms-catering:0.2.0 | — | Aplica `alembic upgrade head` y termina |
-| `catering_api` | betonavarro/ms-catering:0.2.0 | 8020 | API FastAPI |
+| `catering_migrate` | betonavarro/ms-catering:0.2.1 | — | Aplica `alembic upgrade head` y termina |
+| `catering_api` | betonavarro/ms-catering:0.2.1 | 8020 | API FastAPI |
 
 Los nombres llevan el prefijo `catering_` para poder incluir este archivo en el compose del sistema
 sin chocar con los demás servicios.
 
 ### Imagen publicada
 
-- https://hub.docker.com/r/betonavarro/ms-catering — `betonavarro/ms-catering:0.2.0` es la vigente.
-- Para republicarla: `docker build -t betonavarro/ms-catering:0.2.0 .`, `docker login`,
-  `docker push betonavarro/ms-catering:0.2.0`.
+- https://hub.docker.com/r/betonavarro/ms-catering — `betonavarro/ms-catering:0.2.1` es la vigente.
+- Para republicarla: `docker build -t betonavarro/ms-catering:0.2.1 .`, `docker login`,
+  `docker push betonavarro/ms-catering:0.2.1`.
+- La versión sale de `version` en `pyproject.toml` (OpenAPI la anuncia con `importlib.metadata`):
+  al publicar una versión nueva se suben juntas esa versión y la etiqueta de la imagen.
 
 > El `Dockerfile` excluye el grupo `test` (`--no-group test`) pero no usa `--no-dev` a propósito:
 > `alembic` está en `[dependency-groups] dev` y `catering_migrate` lo necesita dentro de la imagen.
+> La imagen corre como el usuario sin privilegios `app` (uid 10001) y fija `python:3.12-slim` por
+> digest (el comentario del `Dockerfile` explica cómo actualizarlo). Los `uv sync` usan `--no-build`
+> (ninguna dependencia se compila desde sdist) y en runtime se llaman `uvicorn` y `alembic` del
+> `.venv` sin `uv run`. No trae `curl`: el healthcheck del compose usa `python -c` con `urllib`.
 
 ### Comandos habituales
 
@@ -314,13 +324,28 @@ No se saltan los hooks con `--no-verify`.
 | Variable | `SONAR_PROJECT_KEY` | project key de SonarCloud |
 
 En SonarCloud el *Automatic Analysis* debe estar apagado: si no, rechaza el análisis del CI.
-La configuración del análisis está en `sonar-project.properties`.
+La configuración del análisis está en `sonar-project.properties`: `sonar.sources=src,Dockerfile`
+(el `Dockerfile` está fuera de `src` y, sin nombrarlo, Sonar no lo analizaría) y `sonar.tests=tests`
+(los tests no cuentan como código fuente, pero las reglas de test se les siguen aplicando).
 
 **Cobertura en local** (el mismo XML que lee Sonar; sin BD, integración y contrato se omiten):
 
 ```bash
 uv run pytest --cov --cov-report=xml:coverage.xml
 ```
+
+### Revisión de PR (CodeRabbit)
+
+CodeRabbit revisa cada PR hacia `main` y `develop` (no los drafts) y comenta en español. Su
+configuración está en `.coderabbit.yaml`:
+
+- Toma como guía `CLAUDE.md`, las skills de `.claude/` y `docs/DESIGN.md`, y tiene instrucciones
+  por capa (domain, application, infrastructure, presentation, migraciones y tests) con las reglas
+  del sistema.
+- Corre ruff (con `pyproject.toml`), hadolint, gitleaks, yamllint y actionlint.
+- Excluye archivos generados: `uv.lock`, `package-lock.json`, `htmlcov*/`, `coverage*.xml`, `pacts/*.json`.
+- Requiere la GitHub App de CodeRabbit instalada en la organización. Para pedir una revisión a
+  mano: comentar `@coderabbitai review` en el PR.
 
 ---
 

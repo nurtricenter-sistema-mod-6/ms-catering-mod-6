@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from datetime import time
+from importlib.metadata import version
 
 from fastapi import Depends, FastAPI
 
@@ -70,20 +71,31 @@ async def lifespan(app: FastAPI):
 			direccion=settings.servicio_direccion or None,
 			reintento_segundos=settings.consul_reregistro_segundos,
 		)
-		registro.iniciar()
-	for proceso in procesos:
-		proceso.iniciar()
-	yield
-	for proceso in procesos:
-		await proceso.detener()
-	if registro is not None:
-		await registro.desregistrar()
-	logger.info("ms-catering detenido")
+	try:
+		if registro is not None:
+			registro.iniciar()
+		for proceso in procesos:
+			proceso.iniciar()
+		yield
+	finally:
+		# Aunque el arranque o el servicio salgan por excepción, cada proceso se detiene y la instancia
+		# se da de baja en Consul; si uno falla al cerrarse, los demás igual se cierran (S9152).
+		# Una cancelación (CancelledError) no se captura: corta los cierres pendientes.
+		cierres = [proceso.detener for proceso in procesos]
+		if registro is not None:
+			cierres.append(registro.desregistrar)
+		for cerrar in cierres:
+			try:
+				await cerrar()
+			except Exception:
+				logger.exception("Error al cerrar %s", type(cerrar.__self__).__name__)
+		logger.info("ms-catering detenido")
 
 
 app = FastAPI(
 	title="ms-catering — NUR-TRICENTER",
-	version="0.2.0",
+	# INC-5: la versión sale de pyproject.toml (única fuente); la etiqueta de la imagen la sigue.
+	version=version("ms-catering"),
 	lifespan=lifespan,
 	# `/calendarios/` responde 404 JSON, no una redirección 307 sin cuerpo (A5).
 	redirect_slashes=False,

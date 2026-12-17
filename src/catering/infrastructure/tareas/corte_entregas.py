@@ -46,7 +46,9 @@ class TareaCorteEntregas:
 			try:
 				await self._tarea
 			except asyncio.CancelledError:
-				pass
+				# Se absorbe solo la cancelación de la tarea hija; si cancelan este detener(), se propaga
+				if asyncio.current_task().cancelling():
+					raise
 
 	async def _bucle(self) -> None:
 		logger.info("Corte D-1 iniciado (hora de corte %s, America/La_Paz)", self._hora_corte)
