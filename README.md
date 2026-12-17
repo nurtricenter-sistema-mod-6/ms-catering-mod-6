@@ -1,5 +1,9 @@
 # ms-catering — BC4 Gestión de Catering
 
+[![CI](https://github.com/nurtricenter-sistema-mod-6/ms-catering-mod-6/actions/workflows/ci.yml/badge.svg)](https://github.com/nurtricenter-sistema-mod-6/ms-catering-mod-6/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=nurtricenter-sistema-mod-6_ms-catering-mod-6&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=nurtricenter-sistema-mod-6_ms-catering-mod-6)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=nurtricenter-sistema-mod-6_ms-catering-mod-6&metric=coverage)](https://sonarcloud.io/summary/new_code?id=nurtricenter-sistema-mod-6_ms-catering-mod-6)
+
 **Sistema:** NUR-TRICENTER — Sistema Integral de Gestión Nutricional  
 **Responsable:** Luis Humberto Navarro Ribeiro  
 **Bounded Context:** BC4 – Gestión de Catering (calendario de entrega) · puerto host 8020  
@@ -233,6 +237,8 @@ sin chocar con los demás servicios.
 
 > El `Dockerfile` excluye el grupo `test` (`--no-group test`) pero no usa `--no-dev` a propósito:
 > `alembic` está en `[dependency-groups] dev` y `catering_migrate` lo necesita dentro de la imagen.
+> La imagen corre como el usuario sin privilegios `app` (uid 10001), con `UV_NO_SYNC=1`, y fija
+> `python:3.12-slim` por digest (el comentario del `Dockerfile` explica cómo actualizarlo).
 
 ### Comandos habituales
 
@@ -314,7 +320,9 @@ No se saltan los hooks con `--no-verify`.
 | Variable | `SONAR_PROJECT_KEY` | project key de SonarCloud |
 
 En SonarCloud el *Automatic Analysis* debe estar apagado: si no, rechaza el análisis del CI.
-La configuración del análisis está en `sonar-project.properties`.
+La configuración del análisis está en `sonar-project.properties`: `sonar.sources=src,Dockerfile`
+(el `Dockerfile` está fuera de `src` y, sin nombrarlo, Sonar no lo analizaría) y `sonar.tests=tests`
+(los tests no cuentan como código fuente, pero las reglas de test se les siguen aplicando).
 
 **Cobertura en local** (el mismo XML que lee Sonar; sin BD, integración y contrato se omiten):
 

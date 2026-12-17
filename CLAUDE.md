@@ -69,7 +69,7 @@ uv run ruff format --check . && uv run ruff check .  # chequeo de todo el repo; 
 - **Cobertura en 0 %** → falta la instalación editable: `uv sync`.
 - **`concurrency = ["greenlet", "thread"]`** en `[tool.coverage.run]` es obligatorio: sin él, las líneas tras cada `await session.execute()` no se trazan.
 - **`fail_under = 80` aplica a cualquier invocación con `--cov`**; la medición oficial es `tests/unit` completo.
-- **Imagen vigente: `betonavarro/ms-catering:0.2.0`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`.
+- **Imagen vigente: `betonavarro/ms-catering:0.2.0`**, construida por el compose (`build: .`). Si cambiás `src/`, `docker compose up -d --build`. El `Dockerfile` excluye el grupo `test`, corre como el usuario `app` (uid 10001, no root) con `UV_NO_SYNC=1` y fija la base por digest. Cambiar la imagen y republicarla exige subir la etiqueta.
 - **El compose necesita la red externa `nurtricenter_net`**, que crea el compose del repositorio ms-api-gateway (Consul + RabbitMQ + gateway). En el host, Consul y RabbitMQ quedan **desactivados** por defecto (`CONSUL_URL`, `RABBITMQ_URL` vacíos). La autenticación está **activada** por defecto (S2): apagarla exige `AUTH_HABILITADA=false` explícito y solo en desarrollo.
 - **Cola sin DLX**: si `ms-catering.eventos` ya existía sin argumentos de dead letter, RabbitMQ responde `PRECONDITION_FAILED`; en desarrollo se borra una vez.
 - **FastAPI 0.13x** no expone las rutas de un router incluido en `app.routes`: usá `app.openapi()["paths"]` o `calendarios.router.routes`.
