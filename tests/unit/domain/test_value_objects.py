@@ -163,8 +163,13 @@ class TestDiaSinEntrega:
 		assert dia.motivo is None
 
 	def test_dos_dias_con_la_misma_fecha_y_motivo_son_iguales(self):
-		# Act / Assert
-		assert DiaSinEntrega(date(2026, 1, 5), "Viaje") == DiaSinEntrega(date(2026, 1, 5), "Viaje")
+		# Arrange
+		a = DiaSinEntrega(date(2026, 1, 5), "Viaje")
+		b = DiaSinEntrega(date(2026, 1, 5), "Viaje")
+
+		# Assert
+		assert a is not b
+		assert a == b
 
 	def test_modificar_el_motivo_lanza_error_por_ser_inmutable(self):
 		# Arrange
